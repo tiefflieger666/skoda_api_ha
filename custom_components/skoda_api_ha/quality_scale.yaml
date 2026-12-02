@@ -1,6 +1,6 @@
 # Integration Quality Scale, see
 # https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/
-# Rule list taken from Home Assistant 2026.10. Status as of 0.11.1.
+# Rule list taken from Home Assistant 2026.10. Status as of 0.12.0.
 rules:
   # Bronze
   action-setup:

@@ -180,6 +180,9 @@ def parse_quota(headers: Any, now: datetime) -> QuotaInfo:
 
 # Problem type of a 429 that the vehicle, not the quota, caused (Swagger 1.1.0).
 VEHICLE_BUSY = "vehicle-not-accepting-requests"
+# Problem type of a 403 on a command: the vehicle refused the operation for
+# the key's user. The key itself is fine, so no reauth (Swagger 1.2.0).
+OPERATION_NOT_AUTHORIZED = "operation-not-authorized"
 
 
 async def _problem_type(resp: aiohttp.ClientResponse) -> str | None:
@@ -260,6 +263,8 @@ class SkodaApiClient:
         if status == HTTPStatus.UNAUTHORIZED:
             raise SkodaAuthError("401")
         if status == HTTPStatus.FORBIDDEN:
+            if problem == OPERATION_NOT_AUTHORIZED:
+                raise SkodaCommandRejectedError(status, problem)
             raise SkodaForbiddenError("403")
         if status == HTTPStatus.TOO_MANY_REQUESTS:
             if problem == VEHICLE_BUSY:

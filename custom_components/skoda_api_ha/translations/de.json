@@ -102,7 +102,13 @@
           "conserving": "Erhaltungsladung",
           "ready_for_charging": "Bereit zum Laden",
           "discharging": "Entlädt",
-          "charging_interrupted": "Laden unterbrochen"
+          "charging_interrupted": "Laden unterbrochen",
+          "charging_error": "Ladefehler"
+        },
+        "state_attributes": {
+          "error_reason": {
+            "name": "Fehlerursache"
+          }
         }
       },
       "charge_type": {

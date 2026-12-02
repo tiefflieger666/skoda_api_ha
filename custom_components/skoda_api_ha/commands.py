@@ -86,6 +86,8 @@ STOPPED_STATES = frozenset(
         "READY_FOR_CHARGING",
         "DISCHARGING",
         "CHARGING_INTERRUPTED",
+        # Swagger 1.2.0: a charging error with the cable still plugged in.
+        "CHARGING_ERROR",
         "NOT_CHARGING",
         "OFF",
         "READY",

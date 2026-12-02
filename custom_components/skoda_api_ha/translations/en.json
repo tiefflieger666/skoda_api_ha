@@ -102,7 +102,13 @@
           "conserving": "Conserving",
           "ready_for_charging": "Ready for charging",
           "discharging": "Discharging",
-          "charging_interrupted": "Charging interrupted"
+          "charging_interrupted": "Charging interrupted",
+          "charging_error": "Charging error"
+        },
+        "state_attributes": {
+          "error_reason": {
+            "name": "Error reason"
+          }
         }
       },
       "charge_type": {

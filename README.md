@@ -91,7 +91,7 @@ For confirming commands, select the **power sensor** itself (not the binary sens
 
 ### Replacing the API key
 - **Reconfigure** (before the key expires): Settings → Devices & services → Škoda API → ⋮ → Reconfigure. Enter the new key. It is saved as a candidate and tried on the **next regular update**, so the change uses no extra request. It replaces the current key only if it answers for the same vehicle and is valid longer than the current key (`X-API-Key-Expires-At`). Otherwise the current key stays in use and a repair message (Settings → System → Repairs) says why. Until then nothing changes; the data keeps coming with the current key.
-- **Reauthentication** starts automatically when the API rejects the key (HTTP 401/403).
+- **Reauthentication** starts automatically when the API rejects the key (HTTP 401/403). A 403 `operation-not-authorized` to a command means the vehicle refused it for the key's user; it is shown as a rejected command and does not ask for a new key.
 
 ### API key expiry warning
 Every API response tells when the key expires (`X-API-Key-Expires-At`). The integration keeps this date and warns you before the key stops working:
@@ -130,7 +130,7 @@ Entities are created only for the parts of the API answer the vehicle supports. 
 | Battery | `battery_level` | `charging.status.battery.stateOfChargeInPercent` | % |
 | Range | `range` | `charging.status.battery.remainingCruisingRangeInMeters` | shown in km |
 | Odometer | `odometer` | `odometer.mileageInKm` | km |
-| Charging state | `charging_state` | `charging.status.state` | Connect cable, Charging, Conserving, Ready for charging, Discharging, Charging interrupted |
+| Charging state | `charging_state` | `charging.status.state` | Connect cable, Charging, Conserving, Ready for charging, Discharging, Charging interrupted, Charging error. Attribute `error_reason`: `charging.status.chargingErrorReason` in lower case (for example `no_grid_voltage`), only with Charging error |
 | Charge type | `charge_type` | `charging.status.chargeType` | AC, DC, Off |
 | Charging power | `charging_power` | `charging.status.chargePowerInKw` | kW |
 | Charging rate | `charging_rate` | `charging.status.chargingRateInKilometersPerHour` | km/h |
@@ -317,11 +317,15 @@ automation:
     triggers:
       - trigger: state
         entity_id: sensor.elroq_charging_state
-        to: charging_interrupted
+        to:
+          - charging_interrupted
+          - charging_error
     actions:
       - action: notify.mobile_app_my_phone
         data:
-          message: "Charging of the car was interrupted."
+          message: >-
+            Charging of the car stopped: {{ trigger.to_state.state }}
+            {{ state_attr(trigger.entity_id, 'error_reason') or '' }}
 ```
 
 Charge at home overnight: start at 22:00 when the vehicle is parked at home with the cable plugged in, stop at 06:00.

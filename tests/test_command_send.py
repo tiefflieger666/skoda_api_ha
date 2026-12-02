@@ -315,6 +315,31 @@ async def test_command_auth_failed_starts_reauth(
     assert [f["context"]["source"] for f in flows] == [SOURCE_REAUTH]
 
 
+async def test_command_operation_not_authorized_is_rejected(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """403 operation-not-authorized: the vehicle refused, the key is fine."""
+    coordinator = await _setup(hass, aioclient_mock, config_entry, freezer)
+    aioclient_mock.post(
+        START_URL,
+        status=403,
+        json={"type": "https://x/problems/operation-not-authorized"},
+    )
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_send_command(cmd.charging_start)
+    assert err.value.translation_key == "command_rejected"
+    await hass.async_block_till_done()
+    assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
+    recorded = coordinator.commands.results[CommandGroup.CHARGING]
+    assert (recorded.result, recorded.detail) == (
+        "rejected",
+        "operation-not-authorized",
+    )
+
+
 async def test_refused_before_sending(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
