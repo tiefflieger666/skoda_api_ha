@@ -59,7 +59,8 @@
           "confirm_get": "Bestätigungsanfrage nach einem Befehl",
           "charger_power_entity": "Leistungssensor der Wallbox (optional)",
           "charger_active_w": "Ladeleistung: lädt ab (W)",
-          "charger_quiet_w": "Ladeleistung: inaktiv bis (W)"
+          "charger_quiet_w": "Ladeleistung: inaktiv bis (W)",
+          "key_expiry_warning": "Warnung vor Ablauf des API-Schlüssels"
         },
         "data_description": {
           "device_name_source": "Ändert nur die Anzeigenamen. Entitäts-IDs und eindeutige IDs bleiben gleich.",
@@ -67,7 +68,8 @@
           "confirm_get": "Nach einem Befehl eine zusätzliche Anfrage zur Bestätigung senden. Sie entfällt, wenn sonst die Reserve des Kontingents aufgebraucht würde; dann bestätigt die nächste regelmäßige Aktualisierung (oder der Leistungssensor der Wallbox, falls eingerichtet) den Befehl.",
           "charger_power_entity": "Nur falls vorhanden: ein Sensor mit der aktuellen Leistung Ihrer eigenen Wallbox, in W. Er bestätigt Start und Stopp des Ladens schneller und ohne zusätzliche Anfragen. Sonst leer lassen; Befehle werden dann über die Škoda API bestätigt (nächste regelmäßige Aktualisierung).",
           "charger_active_w": "Nur mit einem Leistungssensor der Wallbox. Der Ladestart gilt als bestätigt, wenn die Wallbox mindestens diese Leistung 20 Sekunden lang liefert. Standard 500 W. Wähle einen Wert, den deine Wallbox beim Laden sicher überschreitet.",
-          "charger_quiet_w": "Nur mit einem Leistungssensor der Wallbox. Der Ladestopp gilt als bestätigt, wenn die Leistung 20 Sekunden lang höchstens diesen Wert hat. Standard 10 W. Wähle einen Wert über der Standby-Leistung deiner Wallbox. Muss kleiner als die Ladeschwelle sein."
+          "charger_quiet_w": "Nur mit einem Leistungssensor der Wallbox. Der Ladestopp gilt als bestätigt, wenn die Leistung 20 Sekunden lang höchstens diesen Wert hat. Standard 10 W. Wähle einen Wert über der Standby-Leistung deiner Wallbox. Muss kleiner als die Ladeschwelle sein.",
+          "key_expiry_warning": "Zeigt ab 7 Tagen vor Ablauf des API-Schlüssels eine Reparaturmeldung (Einstellungen → System → Reparaturen). Sie wird bei jedem Start geprüft und verschwindet von selbst, sobald ein neuer Schlüssel verwendet wird."
         }
       }
     },
@@ -538,6 +540,14 @@
     "no_command_quota": {
       "title": "Kein API-Kontingent für Befehle",
       "description": "Mit {polls} regulären Aktualisierungen pro Stunde lässt das stündliche Kontingent des Fahrzeugs (20 Anfragen pro FIN) keine Reserve für Befehle und manuelle Aktualisierungen. Befehle werden abgelehnt (Laden stoppen nur, wenn eine Anfrage übrig ist). Wählen Sie unter Einstellungen → Geräte & Dienste → Škoda API → Konfigurieren weniger reguläre Aktualisierungen, um wieder Befehle zu verwenden."
+    },
+    "key_expiring": {
+      "title": "Škoda API-Schlüssel läuft bald ab ({name})",
+      "description": "Der API-Schlüssel für {name} läuft am {expires} ab. Erstelle in der MyŠkoda-App (Profil → Smart Home) einen neuen Schlüssel und gib ihn unter Einstellungen → Geräte & Dienste → Škoda API → ⋮ → Neu konfigurieren ein. Der neue Schlüssel wird ab der nächsten regulären Aktualisierung verwendet, danach verschwindet diese Meldung. Die Warnung lässt sich in den Optionen der Integration abschalten."
+    },
+    "key_expired": {
+      "title": "Škoda API-Schlüssel abgelaufen ({name})",
+      "description": "Der API-Schlüssel für {name} ist am {expires} abgelaufen. Erstelle in der MyŠkoda-App (Profil → Smart Home) einen neuen Schlüssel und gib ihn im Dialog zur erneuten Authentifizierung oder unter Einstellungen → Geräte & Dienste → Škoda API → ⋮ → Neu konfigurieren ein. Diese Meldung verschwindet, sobald der neue Schlüssel verwendet wird."
     }
   }
 }

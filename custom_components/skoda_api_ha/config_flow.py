@@ -53,12 +53,14 @@ from .const import (
     CONF_CHARGER_QUIET_W,
     CONF_CONFIRM_GET,
     CONF_DEVICE_NAME_SOURCE,
+    CONF_KEY_EXPIRY_WARNING,
     CONF_POLLS_PER_HOUR,
     CONF_VIN,
     DEFAULT_API_ENABLED,
     DEFAULT_CHARGER_ACTIVE_W,
     DEFAULT_CHARGER_QUIET_W,
     DEFAULT_CONFIRM_GET,
+    DEFAULT_KEY_EXPIRY_WARNING,
     DEFAULT_NAME_SOURCE,
     DEFAULT_POLLS_PER_HOUR,
     DOMAIN,
@@ -347,6 +349,12 @@ class SkodaOptionsFlow(OptionsFlow):
                     CONF_CHARGER_QUIET_W,
                     default=options.get(CONF_CHARGER_QUIET_W, DEFAULT_CHARGER_QUIET_W),
                 ): _watts_selector(MAX_CHARGER_QUIET_W),
+                vol.Required(
+                    CONF_KEY_EXPIRY_WARNING,
+                    default=options.get(
+                        CONF_KEY_EXPIRY_WARNING, DEFAULT_KEY_EXPIRY_WARNING
+                    ),
+                ): BooleanSelector(),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
