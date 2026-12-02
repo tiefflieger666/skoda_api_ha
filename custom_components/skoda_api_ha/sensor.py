@@ -55,6 +55,7 @@ CHARGING_STATES = [
     "ready_for_charging",
     "discharging",
     "charging_interrupted",
+    "charging_error",
 ]
 CHARGE_TYPES = ["ac", "dc", "off"]
 # AirConditioning.state without UNKNOWN and UNSUPPORTED (shown as unknown).
@@ -75,6 +76,7 @@ class SkodaSensorEntityDescription(SensorEntityDescription, SkodaEntityDescripti
     """Sensor read from one section of the GET body."""
 
     value_fn: ValueFn[StateValue]
+    attributes_fn: ValueFn[dict[str, Any]] | None = None
 
 
 def _text(*keys: str) -> ValueFn[StateValue]:
@@ -83,6 +85,12 @@ def _text(*keys: str) -> ValueFn[StateValue]:
         return text.strip() or None if isinstance(text, str) else None
 
     return value
+
+
+def _error_reason(vehicle: dict | None) -> str | None:
+    """``chargingErrorReason`` in lower case; only sent with CHARGING_ERROR."""
+    reason = path(vehicle, "charging", "status", "chargingErrorReason")
+    return reason.strip().lower() or None if isinstance(reason, str) else None
 
 
 def _captured(section: str) -> SkodaSensorEntityDescription:
@@ -147,6 +155,7 @@ SENSORS: tuple[SkodaSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=CHARGING_STATES,
         value_fn=lambda v: enum(v, ("charging", "status", "state"), CHARGING_STATES),
+        attributes_fn=lambda v: {"error_reason": _error_reason(v)},
     ),
     SkodaSensorEntityDescription(
         key="charge_type",
@@ -450,6 +459,13 @@ class SkodaSensor(SkodaEntity, SensorEntity):
     def native_value(self) -> StateValue:
         """Value from the last GET."""
         return self.entity_description.value_fn(self.vehicle)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Extra values from the last GET, if the description has any."""
+        if self.entity_description.attributes_fn is None:
+            return None
+        return self.entity_description.attributes_fn(self.vehicle)
 
 
 class SkodaDiagnosticSensor(SkodaEntity, SensorEntity):

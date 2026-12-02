@@ -125,6 +125,24 @@ async def test_send_command_accepted_and_errors(
     with pytest.raises(SkodaForbiddenError):
         await client.async_send_command(VIN, "POST", "/charging/stop")
 
+    # 403 api-key-not-authorized is the key; operation-not-authorized the car.
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(
+        url, status=403, json={"type": "https://x/problems/api-key-not-authorized"}
+    )
+    with pytest.raises(SkodaForbiddenError):
+        await client.async_send_command(VIN, "POST", "/charging/stop")
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(
+        url, status=403, json={"type": "https://x/problems/operation-not-authorized"}
+    )
+    with pytest.raises(SkodaCommandRejectedError) as rejected:
+        await client.async_send_command(VIN, "POST", "/charging/stop")
+    assert (rejected.value.status, rejected.value.problem) == (
+        403,
+        "operation-not-authorized",
+    )
+
     for body in ([1, 2], {"type": ""}, {"type": 5}):
         aioclient_mock.clear_requests()
         aioclient_mock.post(url, status=400, json=body)
