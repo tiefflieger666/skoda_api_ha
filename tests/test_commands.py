@@ -283,6 +283,14 @@ def _pending(command: cmd.Command) -> PendingCommand:
         ),
         (cmd.charging_start, ("charging", "SOMETHING_NEW"), LATER, Verdict.PENDING),
         (cmd.charging_stop, ("charging", "CONSERVING"), LATER, Verdict.CONFIRMED),
+        # Swagger 1.2.0: a charging error means not charging.
+        (cmd.charging_stop, ("charging", "CHARGING_ERROR"), LATER, Verdict.CONFIRMED),
+        (
+            cmd.charging_start,
+            ("charging", "CHARGING_ERROR"),
+            LATER,
+            Verdict.NOT_CONFIRMED,
+        ),
         (cmd.charging_stop, ("charging", "CHARGING"), LATER, Verdict.NOT_CONFIRMED),
         (cmd.climate_start, ("airConditioning", "HEATING"), LATER, Verdict.CONFIRMED),
         (cmd.climate_start, ("airConditioning", "OFF"), LATER, Verdict.NOT_CONFIRMED),

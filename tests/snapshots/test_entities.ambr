@@ -1532,6 +1532,7 @@
         'ready_for_charging',
         'discharging',
         'charging_interrupted',
+        'charging_error',
       ]),
     }),
     'config_entry_id': <ANY>,
@@ -1568,6 +1569,7 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
+      'error_reason': None,
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'FICTION CAR Charging state',
       <SensorEntityCapabilityAttribute.OPTIONS: 'options'>: list([
         'connect_cable',
@@ -1576,6 +1578,7 @@
         'ready_for_charging',
         'discharging',
         'charging_interrupted',
+        'charging_error',
       ]),
     }),
     'context': <ANY>,

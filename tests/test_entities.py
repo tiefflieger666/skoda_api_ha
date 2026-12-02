@@ -142,6 +142,22 @@ async def test_missing_fields_are_unknown(
     assert hass.states.get(f"sensor.{ENTITY_PREFIX}_charging_power").state == "7.2"
 
 
+async def test_charging_error_state_and_reason(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """Swagger 1.2.0: CHARGING_ERROR with its reason as an attribute."""
+    vehicle = full_vehicle()
+    vehicle["charging"]["status"]["state"] = "CHARGING_ERROR"
+    vehicle["charging"]["status"]["chargingErrorReason"] = "NO_GRID_VOLTAGE"
+    await _setup(hass, aioclient_mock, config_entry, _body(vehicle))
+
+    state = hass.states.get(f"sensor.{ENTITY_PREFIX}_charging_state")
+    assert state.state == "charging_error"
+    assert state.attributes["error_reason"] == "no_grid_voltage"
+
+
 async def test_only_reported_sections(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
