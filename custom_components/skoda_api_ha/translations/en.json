@@ -59,7 +59,8 @@
           "confirm_get": "Confirmation request after a command",
           "charger_power_entity": "Charger power sensor (optional)",
           "charger_active_w": "Charger power: charging from (W)",
-          "charger_quiet_w": "Charger power: idle up to (W)"
+          "charger_quiet_w": "Charger power: idle up to (W)",
+          "key_expiry_warning": "API key expiry warning"
         },
         "data_description": {
           "device_name_source": "Changes only the display names. Entity IDs and unique IDs stay the same.",
@@ -67,7 +68,8 @@
           "confirm_get": "Send one extra request after a command to confirm it. It is skipped when the quota reserve would run out; the next regular update (or the charger power sensor, if set) confirms the command instead.",
           "charger_power_entity": "Only if you have one: a sensor with the current power of your own charger (wallbox), in W. It confirms the start and stop of charging faster and without extra requests. Leave empty otherwise; commands are then confirmed by the Škoda API (next regular update).",
           "charger_active_w": "Only with a charger power sensor. Start of charging is confirmed when the charger delivers at least this power for 20 seconds. Default 500 W. Choose a value your charger reliably exceeds while charging.",
-          "charger_quiet_w": "Only with a charger power sensor. Stop of charging is confirmed when the power stays at or below this value for 20 seconds. Default 10 W. Choose a value above your charger's standby power. Must be lower than the charging threshold."
+          "charger_quiet_w": "Only with a charger power sensor. Stop of charging is confirmed when the power stays at or below this value for 20 seconds. Default 10 W. Choose a value above your charger's standby power. Must be lower than the charging threshold.",
+          "key_expiry_warning": "Show a repair message (Settings → System → Repairs) from 7 days before the API key expires. It is checked on every start and disappears by itself once a new key is in use."
         }
       }
     },
@@ -532,6 +534,14 @@
     "no_command_quota": {
       "title": "No API quota left for commands",
       "description": "With {polls} regular updates per hour, the hourly quota of the vehicle (20 requests per VIN) leaves no reserve for commands and manual refreshes. Commands are refused (stop charging only if a request is left). Choose fewer regular updates under Settings → Devices & services → Škoda API → Configure to use commands again."
+    },
+    "key_expiring": {
+      "title": "Škoda API key expires soon ({name})",
+      "description": "The API key for {name} expires on {expires}. Create a new key in the MyŠkoda app (Profile → Smart home) and enter it under Settings → Devices & services → Škoda API → ⋮ → Reconfigure. The new key is used from the next regular update and this message then disappears. You can turn this warning off in the integration options."
+    },
+    "key_expired": {
+      "title": "Škoda API key expired ({name})",
+      "description": "The API key for {name} expired on {expires}. Create a new key in the MyŠkoda app (Profile → Smart home) and enter it in the reauthentication dialog or under Settings → Devices & services → Škoda API → ⋮ → Reconfigure. This message disappears once the new key is in use."
     }
   }
 }

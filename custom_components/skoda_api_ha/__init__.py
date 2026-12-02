@@ -19,7 +19,11 @@ from .const import (
     ISSUE_NO_COMMAND_QUOTA,
     MANUFACTURER,
 )
-from .coordinator import SkodaDataUpdateCoordinator, async_take_over_flow_get
+from .coordinator import (
+    SkodaDataUpdateCoordinator,
+    async_take_over_flow_get,
+    key_expiry_issue_id,
+)
 from .data import SkodaConfigEntry, SkodaRuntimeData
 from .naming import device_name
 from .store import SkodaStore
@@ -104,3 +108,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: SkodaConfigEntry) -> No
     """Delete the stored state when the entry is removed."""
     await SkodaStore(hass, entry.entry_id).async_remove()
     ir.async_delete_issue(hass, DOMAIN, ISSUE_NO_COMMAND_QUOTA)
+    ir.async_delete_issue(hass, DOMAIN, key_expiry_issue_id(entry.entry_id))

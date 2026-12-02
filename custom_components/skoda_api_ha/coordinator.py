@@ -23,7 +23,10 @@ from homeassistant.exceptions import (
     ServiceValidationError,
 )
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_point_in_utc_time,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
@@ -58,19 +61,22 @@ from .const import (
     CONF_CHARGER_POWER_ENTITY,
     CONF_CHARGER_QUIET_W,
     CONF_CONFIRM_GET,
+    CONF_KEY_EXPIRY_WARNING,
     CONF_POLLS_PER_HOUR,
     CONF_VIN,
     DEFAULT_API_ENABLED,
     DEFAULT_CHARGER_ACTIVE_W,
     DEFAULT_CHARGER_QUIET_W,
     DEFAULT_CONFIRM_GET,
+    DEFAULT_KEY_EXPIRY_WARNING,
     DEFAULT_POLLS_PER_HOUR,
     DOMAIN,
+    ISSUE_KEY_EXPIRING,
     ISSUE_KEY_REJECTED,
     ISSUE_NO_COMMAND_QUOTA,
     LOGGER,
 )
-from .key_change import CandidateOutcome, judge_candidate
+from .key_change import CandidateOutcome, judge_candidate, key_expiry_warning_at
 from .quota import (
     GOLDEN_RESERVE,
     PollPlan,
@@ -91,6 +97,11 @@ if TYPE_CHECKING:
     from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 
     from .data import SkodaConfigEntry
+
+
+def key_expiry_issue_id(entry_id: str) -> str:
+    """Return the repair issue ID of the key expiry warning of an entry."""
+    return f"{ISSUE_KEY_EXPIRING}_{entry_id}"
 
 
 def quota_after_flow_get(
@@ -238,6 +249,8 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         # Optional charger power sensor; confirmation GET timer.
         self._meter: ChargerMeter | None = None
         self._unsub_confirm_get: CALLBACK_TYPE | None = None
+        # Timer for the next change of the key expiry warning.
+        self._unsub_key_expiry: CALLBACK_TYPE | None = None
 
     @property
     def polls_per_hour(self) -> int:
@@ -304,6 +317,64 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
             translation_placeholders={"polls": str(self.polls_per_hour)},
         )
 
+    @property
+    def _key_expiry_issue(self) -> str:
+        """Return the repair issue ID of the key expiry warning."""
+        return key_expiry_issue_id(self.config_entry.entry_id)
+
+    @callback
+    def _update_key_expiry_issue(self) -> None:
+        """Warn from 7 days before the API key expires. No request.
+
+        Checked on every setup (also after a restart), when the expiry or
+        the options change, and by a timer at the start of the warning and
+        at the expiry itself. A renewed key removes the warning.
+        """
+        self._cancel_key_expiry_timer()
+        expires = self.key_expires_at
+        enabled = self.config_entry.options.get(
+            CONF_KEY_EXPIRY_WARNING, DEFAULT_KEY_EXPIRY_WARNING
+        )
+        if not enabled or expires is None:
+            ir.async_delete_issue(self.hass, DOMAIN, self._key_expiry_issue)
+            return
+        now = dt_util.utcnow()
+        warn_at = key_expiry_warning_at(expires)
+        if now < warn_at:
+            ir.async_delete_issue(self.hass, DOMAIN, self._key_expiry_issue)
+            self._schedule_key_expiry_check(warn_at)
+            return
+        expired = now >= expires
+        if not expired:
+            self._schedule_key_expiry_check(expires)
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            self._key_expiry_issue,
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR if expired else ir.IssueSeverity.WARNING,
+            translation_key="key_expired" if expired else ISSUE_KEY_EXPIRING,
+            translation_placeholders={
+                "name": self.config_entry.title,
+                "expires": dt_util.as_local(expires).strftime("%Y-%m-%d %H:%M"),
+            },
+        )
+
+    @callback
+    def _schedule_key_expiry_check(self, when: datetime) -> None:
+        @callback
+        def _due(_now: datetime) -> None:
+            self._unsub_key_expiry = None
+            self._update_key_expiry_issue()
+
+        self._unsub_key_expiry = async_track_point_in_utc_time(self.hass, _due, when)
+
+    @callback
+    def _cancel_key_expiry_timer(self) -> None:
+        if self._unsub_key_expiry is not None:
+            self._unsub_key_expiry()
+            self._unsub_key_expiry = None
+
     async def async_restore(self) -> bool:
         """Load the stored state before the first refresh.
 
@@ -319,6 +390,7 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         self.commands = stored.commands
         self._setup_meter()
         self._update_quota_issue()
+        self._update_key_expiry_issue()
         plan = self._apply_plan(dt_util.utcnow())
         if not self.api_enabled:
             # API switched off: no request at all, also not at setup.
@@ -345,6 +417,7 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         """Replan after the user changed the polling options. No request."""
         self._setup_meter()
         self._update_quota_issue()
+        self._update_key_expiry_issue()
         self._apply_plan(dt_util.utcnow())
         if not self.api_enabled:
             self._cancel_confirm_get()
@@ -524,6 +597,7 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
             self._finish_candidate(candidate, response)
         elif quota.key_expires_at is not None:
             self.key_expires_at = quota.key_expires_at
+        self._update_key_expiry_issue()
         # The data always shows the expiry of the key in use.
         response = replace(
             response, quota=replace(quota, key_expires_at=self.key_expires_at)
@@ -616,8 +690,9 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
             self._unsub_confirm_get = None
 
     async def async_shutdown(self) -> None:
-        """Stop the meter and the confirmation timer on unload."""
+        """Stop the meter and the timers on unload."""
         self._cancel_confirm_get()
+        self._cancel_key_expiry_timer()
         if self._meter is not None:
             self._meter.async_stop()
         await super().async_shutdown()

@@ -25,7 +25,7 @@ Custom integration for [Home Assistant](https://www.home-assistant.io/) based on
 - **Controls:** start and stop charging, air conditioning with target temperature, charge mode, charge limit and the charging profile of the current location (reduced current, target and minimum charge, cable unlock, preferred charging times). Only the operations your vehicle supports are created.
 - **Quota aware:** the API allows 20 requests per hour per vehicle. The integration plans every request from the quota headers, keeps a reserve for commands and always leaves one request unused, except for stopping charging (see [API quota and polling](#api-quota-and-polling)). A restart of Home Assistant uses no request.
 - **Reliable commands:** each command is sent exactly once and shown as *pending* (hourglass icon) until a later update confirms it. Start and stop of charging can also be confirmed by your own charger power sensor, without any extra request.
-- **Key management:** reauthentication, key change before expiry without an extra request, a sensor with the expiry date of the key.
+- **Key management:** reauthentication, key change before expiry without an extra request, a sensor with the expiry date of the key and a repair warning 7 days before the key expires.
 - **Home Assistant standards:** UI setup only (config flow), diagnostics download without personal data, repair messages, English and German translations.
 
 ### Built-in Škoda integration
@@ -78,6 +78,7 @@ Checking the key uses one request from the hourly API quota of the vehicle.
 | Charger power sensor | empty | Optional. Can be added, changed or removed at any time. |
 | Charger power: charging from (W) | 500 | Only with a charger power sensor. A start of charging is confirmed when the charger delivers at least this power for 20 seconds. Choose a value your charger reliably exceeds while charging. |
 | Charger power: idle up to (W) | 10 | Only with a charger power sensor. A stop of charging is confirmed when the power stays at or below this value for 20 seconds. Choose a value above your charger's standby power; it must be lower than the charging threshold. |
+| API key expiry warning | on | A repair message 7 days before the API key expires (see [API key expiry warning](#api-key-expiry-warning)). |
 
 ### Best practice: charging at home
 The integration does not copy your charger power sensor into the Škoda device: it is your wallbox's entity, and a copy would only duplicate it. For automations (for example a charging log) create your own binary sensor with the built-in **Threshold** helper instead:
@@ -91,6 +92,29 @@ For confirming commands, select the **power sensor** itself (not the binary sens
 ### Replacing the API key
 - **Reconfigure** (before the key expires): Settings → Devices & services → Škoda API → ⋮ → Reconfigure. Enter the new key. It is saved as a candidate and tried on the **next regular update**, so the change uses no extra request. It replaces the current key only if it answers for the same vehicle and is valid longer than the current key (`X-API-Key-Expires-At`). Otherwise the current key stays in use and a repair message (Settings → System → Repairs) says why. Until then nothing changes; the data keeps coming with the current key.
 - **Reauthentication** starts automatically when the API rejects the key (HTTP 401/403).
+
+### API key expiry warning
+Every API response tells when the key expires (`X-API-Key-Expires-At`). The integration keeps this date and warns you before the key stops working:
+
+- **7 days before the expiry** a repair message *Škoda API key expires soon* appears under Settings → System → Repairs (one per vehicle). It names the vehicle and the expiry date and says how to replace the key.
+- **At the expiry** it becomes the error *Škoda API key expired*.
+- It is checked on every start or reload of the integration (also after a Home Assistant restart), whenever a response brings a new expiry date, and by a timer at the start of the warning and at the expiry. The check uses **no API request**, so it also works with 0 regular updates or with the *API access* switch off.
+- The message **cannot be dismissed**. It disappears by itself as soon as a key that is valid longer is in use (after [Reconfigure](#replacing-the-api-key) on the next regular update, or after reauthentication).
+- Turn it off under Settings → Devices & services → Škoda API → Configure → *API key expiry warning* (default: on).
+
+For your own notifications (for example a push message to your phone) use the *API key expires* sensor (Diagnostic, timestamp, enabled by default), for example with a template trigger:
+
+```yaml
+triggers:
+  - trigger: template
+    value_template: >
+      {{ states('sensor.elroq_api_key_expires') not in ['unknown', 'unavailable']
+         and as_datetime(states('sensor.elroq_api_key_expires')) - now() < timedelta(days=14) }}
+actions:
+  - action: notify.mobile_app_my_phone
+    data:
+      message: "The Škoda API key expires on {{ states('sensor.elroq_api_key_expires') | as_timestamp | timestamp_custom('%Y-%m-%d') }}."
+```
 
 ## Entities
 One device per vehicle. Entity names are made of the device name and the entity name, for example "Elroq Battery" or "Elroq Charging state". The `unique_id` of every entity is `<VIN>_<entity key>` and never changes; changing the device name later only changes the display names, the `entity_id`s stay as they were created.
@@ -386,11 +410,11 @@ More ideas: start the air conditioning before a departure time, set the charge l
 - **A new climate temperature** is sent with a start command (it also starts the air conditioning when it is off) and needs the same value twice within 60 seconds (Home Assistant cannot show a confirmation dialog for entity actions). An automation must call the action twice.
 - **Charging profile controls** act on the profile of the vehicle's current location only; other profiles and their timers are not changed.
 - The parking position is updated only while the vehicle is parked.
-- **No warning before the key expires yet** (planned as a repair message). Check the *API key expires* sensor.
 
 ## Troubleshooting
 - **Reauthentication required / HTTP 401 or 403:** the key expired, was revoked or does not cover this VIN. Enter a new key in the reauthentication dialog.
 - **Commands are refused with "No quota":** not enough requests are left until the quota resets. Lower *Regular updates per hour*, stop other clients of the API for this vehicle, or use the official Škoda app.
+- **Repair "API key expires soon" or "API key expired":** create a new key in the MyŠkoda app (Profile → Smart home) and enter it with Reconfigure (or in the reauthentication dialog once the old key no longer works). The message disappears when the new key is in use.
 - **Repair "no quota for commands":** you set 19 or 20 regular updates per hour; lower the value to get a reserve for commands.
 - **Command rejected with `vehicle-not-accepting-requests`:** the vehicle limits how often it takes commands (or its battery is low). Try again later.
 - **Data does not change:** check the *API access* switch, the *Quota remaining* and *Last update* sensors (Diagnostic) and Settings → System → Logs (filter `skoda_api_ha`).

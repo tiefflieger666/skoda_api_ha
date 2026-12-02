@@ -8,8 +8,11 @@ No Home Assistant imports.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
+
+from .const import KEY_EXPIRY_WARNING_DAYS
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -55,3 +58,8 @@ def judge_candidate(
         # The same expiry is not an improvement either.
         return CandidateOutcome.REJECT_SHORTER_VALIDITY
     return CandidateOutcome.ACTIVATE
+
+
+def key_expiry_warning_at(expires_at: datetime) -> datetime:
+    """Return when the repair warning before the key expiry starts."""
+    return expires_at - timedelta(days=KEY_EXPIRY_WARNING_DAYS)

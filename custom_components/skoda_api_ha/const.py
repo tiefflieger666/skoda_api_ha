@@ -15,6 +15,8 @@ CONF_VIN: Final = "vin"
 CONF_API_KEY_CANDIDATE: Final = "api_key_candidate"
 ISSUE_KEY_REJECTED: Final = "key_candidate_rejected"
 ISSUE_NO_COMMAND_QUOTA: Final = "no_command_quota"
+# Repair warning before the API key expires (one issue per entry).
+ISSUE_KEY_EXPIRING: Final = "key_expiring"
 
 # Device name source (config flow and options flow).
 CONF_DEVICE_NAME_SOURCE: Final = "device_name_source"
@@ -40,6 +42,10 @@ MAX_POLLS_PER_HOUR: Final = 20
 CONF_API_ENABLED: Final = "api_enabled"
 DEFAULT_API_ENABLED: Final = True
 DEFAULT_CONFIRM_GET: Final = False
+# Repair warning from this many days before the API key expires (options).
+CONF_KEY_EXPIRY_WARNING: Final = "key_expiry_warning"
+DEFAULT_KEY_EXPIRY_WARNING: Final = True
+KEY_EXPIRY_WARNING_DAYS: Final = 7
 # Optional: a sensor with the current power of the user's own charger. Not
 # every user has one; without it, commands are confirmed by the API alone.
 CONF_CHARGER_POWER_ENTITY: Final = "charger_power_entity"

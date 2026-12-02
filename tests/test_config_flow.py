@@ -18,6 +18,7 @@ from custom_components.skoda_api_ha.const import (
     CONF_CHARGER_QUIET_W,
     CONF_CONFIRM_GET,
     CONF_DEVICE_NAME_SOURCE,
+    CONF_KEY_EXPIRY_WARNING,
     CONF_POLLS_PER_HOUR,
     CONF_VIN,
     DOMAIN,
@@ -334,6 +335,8 @@ async def test_options_flow(
         # Charger thresholds keep their defaults when not changed.
         CONF_CHARGER_ACTIVE_W: 500,
         CONF_CHARGER_QUIET_W: 10,
+        # The key expiry warning is on by default.
+        CONF_KEY_EXPIRY_WARNING: True,
         # The API switch is not a field of the form; its state is kept.
         CONF_API_ENABLED: True,
     }
