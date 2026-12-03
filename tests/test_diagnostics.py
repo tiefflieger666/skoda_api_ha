@@ -60,13 +60,6 @@ async def _setup(
         options={**entry.options, **changes.get("options", {})},
     )
     vehicle = full_vehicle()
-    vehicle["operations"].append(
-        {
-            "name": "setChargingCurrent",
-            "vehicleDependentParameters": [{"name": "chargingCurrent"}],
-            "requiresSpin": False,
-        }
-    )
     vehicle["renderUrl"] = f"https://example.invalid/render/{VIN}.png"
     aioclient_mock.get(
         VEHICLE_URL,
@@ -112,7 +105,7 @@ async def test_diagnostics_without_private_data(
     assert result["operations"][0] == {
         "operation": "startCharging",
         "parameters": [],
-        "requires_spin": None,
+        "requires_spin": False,
     }
     assert result["operations"][-1] == {
         "operation": "setChargingCurrent",

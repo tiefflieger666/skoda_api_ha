@@ -566,3 +566,42 @@ def test_with_spin() -> None:
     assert body == {"targetStateOfChargeInPercent": 90, "spin": "0815"}
     # The command itself never holds the S-PIN.
     assert limit.body == {"targetStateOfChargeInPercent": 90}
+
+
+# --- Charging current (API 1.3.0) ------------------------------------------------
+
+
+def test_charging_current_builder() -> None:
+    """PUT /charging/current with the field the vehicle lists."""
+    vehicle = command_vehicle()
+    command = cmd.charging_current(vehicle, "REDUCED")
+    assert (command.method, command.path, command.body, command.expected) == (
+        "PUT",
+        "/charging/current",
+        {"chargingCurrent": "REDUCED"},
+        "REDUCED",
+    )
+    assert command.group is CommandGroup.CHARGING_CURRENT
+    assert _reason(cmd.charging_current, vehicle, "HALF") == "invalid_value"
+
+    # Not listed, list empty (settings not readable yet), amperes only.
+    without = command_vehicle(operations=("startCharging",))
+    assert _reason(cmd.charging_current, without, "REDUCED") == "not_supported"
+    current = next(
+        op for op in vehicle["operations"] if op["name"] == cmd.OP_CHARGING_CURRENT
+    )
+    current["vehicleDependentParameters"] = []
+    assert _reason(cmd.charging_current, vehicle, "REDUCED") == "current_unknown"
+    current["vehicleDependentParameters"] = [{"name": "maxChargingCurrentAmpere"}]
+    assert _reason(cmd.charging_current, vehicle, "REDUCED") == "not_supported"
+    assert cmd.operation_parameters(vehicle, "unknownOperation") == set()
+
+
+def test_evaluate_charging_current() -> None:
+    """``charging.settings.maxChargeCurrentAc`` confirms the change."""
+    vehicle = command_vehicle(captured="2026-11-23T10:01:00+00:00")
+    pending = _pending(cmd.charging_current(vehicle, "REDUCED"))
+    soon = NOW + timedelta(minutes=5)
+    assert cmd.evaluate(pending, vehicle, soon, 300) is Verdict.NOT_CONFIRMED
+    vehicle["charging"]["settings"]["maxChargeCurrentAc"] = "REDUCED"
+    assert cmd.evaluate(pending, vehicle, soon, 300) is Verdict.CONFIRMED

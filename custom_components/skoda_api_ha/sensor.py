@@ -359,6 +359,7 @@ LAST_COMMAND_KEYS = {
     CommandGroup.CLIMATE: "climate",
     CommandGroup.CHARGE_MODE: "charge_mode",
     CommandGroup.CHARGING_LIMIT: "charge_limit",
+    CommandGroup.CHARGING_CURRENT: "charging_current",
     CommandGroup.PROFILE: "profile",
 }
 

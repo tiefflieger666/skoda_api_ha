@@ -821,7 +821,7 @@
     'state': 'unknown',
   })
 # ---
-# name: test_controls_snapshot[switch][switch.fiction_car_reduced_current-entry]
+# name: test_controls_snapshot[switch][switch.fiction_car_profile_reduced_current-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -835,7 +835,7 @@
     'disabled_by': None,
     'domain': 'switch',
     'entity_category': None,
-    'entity_id': 'switch.fiction_car_reduced_current',
+    'entity_id': 'switch.fiction_car_profile_reduced_current',
     'has_entity_name': True,
     'hidden_by': None,
     'icon': None,
@@ -843,12 +843,12 @@
     'labels': set({
     }),
     'name': None,
-    'object_id_base': 'Reduced current',
+    'object_id_base': 'Profile reduced current',
     'options': dict({
     }),
     'original_device_class': None,
     'original_icon': None,
-    'original_name': 'Reduced current',
+    'original_name': 'Profile reduced current',
     'platform': 'skoda_api_ha',
     'previous_unique_id': None,
     'suggested_object_id': None,
@@ -858,14 +858,65 @@
     'unit_of_measurement': None,
   })
 # ---
-# name: test_controls_snapshot[switch][switch.fiction_car_reduced_current-state]
+# name: test_controls_snapshot[switch][switch.fiction_car_profile_reduced_current-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'FICTION CAR Reduced current',
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'FICTION CAR Profile reduced current',
       'pending': None,
     }),
     'context': <ANY>,
-    'entity_id': 'switch.fiction_car_reduced_current',
+    'entity_id': 'switch.fiction_car_profile_reduced_current',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': 'on',
+  })
+# ---
+# name: test_controls_snapshot[switch][switch.fiction_car_reduced_charging_current-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': None,
+    'config_entry_id': <ANY>,
+    'config_subentry_id': <ANY>,
+    'device_class': None,
+    'device_id': <ANY>,
+    'disabled_by': None,
+    'domain': 'switch',
+    'entity_category': None,
+    'entity_id': 'switch.fiction_car_reduced_charging_current',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'Reduced charging current',
+    'options': dict({
+    }),
+    'original_device_class': None,
+    'original_icon': None,
+    'original_name': 'Reduced charging current',
+    'platform': 'skoda_api_ha',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'reduced_charging_current',
+    'unique_id': 'TMBTEST0000000001_reduced_charging_current',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_controls_snapshot[switch][switch.fiction_car_reduced_charging_current-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'FICTION CAR Reduced charging current',
+      'pending': None,
+    }),
+    'context': <ANY>,
+    'entity_id': 'switch.fiction_car_reduced_charging_current',
     'last_changed': <ANY>,
     'last_reported': <ANY>,
     'last_updated': <ANY>,

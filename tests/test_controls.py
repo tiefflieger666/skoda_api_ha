@@ -625,7 +625,7 @@ async def test_profile_switches(
     freezer = env.freezer
     await _setup(env)
     aioclient_mock.put(PROFILE_URL, status=202, headers=COMMAND_HEADERS)
-    reduced = f"switch.{CAR}_reduced_current"
+    reduced = f"switch.{CAR}_profile_reduced_current"
     assert hass.states.get(reduced).state == "on"
     assert hass.states.get(f"switch.{CAR}_unlock_cable_when_charged").state == "on"
     assert hass.states.get(f"switch.{CAR}_charging_time_2").state == "on"
@@ -730,7 +730,9 @@ async def test_controls_without_operations_list(
     await _setup(env, vehicle=vehicle)
     assert hass.states.get(f"select.{CAR}_charge_mode") is not None
     # No location profile: profile values are unknown.
-    assert hass.states.get(f"switch.{CAR}_reduced_current").state == STATE_UNKNOWN
+    assert (
+        hass.states.get(f"switch.{CAR}_profile_reduced_current").state == STATE_UNKNOWN
+    )
     with pytest.raises(ServiceValidationError) as err:
         await _call(
             hass,
@@ -753,7 +755,7 @@ async def test_entities_unavailable_without_data(
     entity = next(
         e
         for e in hass.data["entity_components"]["switch"].entities
-        if e.entity_id == f"switch.{CAR}_reduced_current"
+        if e.entity_id == f"switch.{CAR}_profile_reduced_current"
     )
     with patch.object(coordinator, "data", None):
         assert entity.is_on is None
@@ -974,3 +976,70 @@ async def test_clear_pending_button(
     state = hass.states.get(f"switch.{CAR}_charging")
     assert (state.state, state.attributes["pending"]) == ("off", None)
     assert "icon" not in state.attributes
+
+
+async def test_reduced_charging_current_switch(
+    env: Env,
+) -> None:
+    """Vehicle charging current: on = REDUCED, off = MAXIMUM; one PUT each."""
+    hass = env.hass
+    aioclient_mock = env.aioclient_mock
+    url = f"{VEHICLE_URL}/charging/current"
+    await _setup(env)
+    aioclient_mock.put(url, status=202, headers=COMMAND_HEADERS)
+    switch = f"switch.{CAR}_reduced_charging_current"
+    assert hass.states.get(switch).state == "on"
+    assert hass.states.get(switch).attributes["pending"] is None
+
+    await _call(hass, "switch", "turn_off", entity_id=switch)
+    assert _sent(aioclient_mock)[-1] == ("PUT", url, {"chargingCurrent": "MAXIMUM"})
+    state = hass.states.get(switch)
+    assert (state.state, state.attributes["pending"]) == ("on", "off")
+    assert state.attributes["icon"] == PENDING_ICON
+    # The profile switch is a different setting.
+    profile = hass.states.get(f"switch.{CAR}_profile_reduced_current")
+    assert profile.attributes["pending"] is None
+
+    env.entry.runtime_data.coordinator.commands.pending.clear()
+    env.freezer.tick(timedelta(seconds=30))
+    await _call(hass, "switch", "turn_on", entity_id=switch)
+    assert _sent(aioclient_mock)[-1] == ("PUT", url, {"chargingCurrent": "REDUCED"})
+    assert hass.states.get(switch).attributes["pending"] == "on"
+
+
+@pytest.mark.parametrize(
+    ("params", "settings", "created"),
+    [
+        ([{"name": "maxChargingCurrentAmpere"}], "REDUCED", False),
+        ([], "REDUCED", True),
+        ([], None, False),
+    ],
+)
+async def test_reduced_charging_current_variants(
+    env: Env, params: list[dict[str, str]], settings: str | None, *, created: bool
+) -> None:
+    """Amperes only: no switch; empty parameter list: settings decide."""
+    vehicle = full_vehicle()
+    for operation in vehicle["operations"]:
+        if operation["name"] == cmd.OP_CHARGING_CURRENT:
+            operation["vehicleDependentParameters"] = params
+    if settings is None:
+        del vehicle["charging"]["settings"]["maxChargeCurrentAc"]
+    await _setup(env, vehicle=vehicle)
+    switch = f"switch.{CAR}_reduced_charging_current"
+    assert (env.hass.states.get(switch) is not None) is created
+    if created:
+        with pytest.raises(ServiceValidationError) as err:
+            await _call(env.hass, "switch", "turn_off", entity_id=switch)
+        assert err.value.translation_key == "command_current_unknown"
+
+
+async def test_reduced_charging_current_unknown_value(
+    env: Env,
+) -> None:
+    """An unknown current value is shown as unknown."""
+    vehicle = full_vehicle()
+    vehicle["charging"]["settings"]["maxChargeCurrentAc"] = "SOMETHING_NEW"
+    await _setup(env, vehicle=vehicle)
+    state = env.hass.states.get(f"switch.{CAR}_reduced_charging_current")
+    assert state.state == STATE_UNKNOWN

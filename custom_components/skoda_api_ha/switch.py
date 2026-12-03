@@ -1,4 +1,4 @@
-"""Location profile switches (PUT of the whole profile)."""
+"""Switches: API access, charging, charging current and profile settings."""
 
 from __future__ import annotations
 
@@ -69,6 +69,14 @@ CHARGING_SWITCH = SkodaControlDescription(
     group=CommandGroup.CHARGING,
 )
 
+CHARGING_CURRENT_SWITCH = SkodaControlDescription(
+    key="reduced_charging_current",
+    translation_key="reduced_charging_current",
+    section="charging",
+    operation=commands.OP_CHARGING_CURRENT,
+    group=CommandGroup.CHARGING_CURRENT,
+)
+
 SWITCHES: tuple[SkodaSwitchDescription, ...] = (
     _description("reduced_current", "max_current", on="REDUCED", off="MAXIMUM"),
     _description("auto_unlock_plug", "auto_unlock", on="PERMANENT", off="OFF"),
@@ -91,11 +99,33 @@ async def async_setup_entry(
         SkodaChargingSwitch(coordinator, description)
         for description in supported_controls(coordinator, (CHARGING_SWITCH,))
     )
+    if _reduced_current_supported(coordinator):
+        entities.extend(
+            SkodaChargingCurrentSwitch(coordinator, description)
+            for description in supported_controls(
+                coordinator, (CHARGING_CURRENT_SWITCH,)
+            )
+        )
     entities.extend(
         SkodaProfileSwitch(coordinator, description)
         for description in supported_controls(coordinator, SWITCHES)
     )
     async_add_entities(entities)
+
+
+def _reduced_current_supported(coordinator: SkodaDataUpdateCoordinator) -> bool:
+    """``setChargingCurrent`` with MAXIMUM/REDUCED (not a limit in amperes).
+
+    The parameter list is empty while the vehicle's charging settings cannot
+    be read; then ``maxChargeCurrentAc`` in the charging settings decides.
+    """
+    if coordinator.data is None:
+        return False
+    vehicle = coordinator.data.vehicle
+    params = commands.operation_parameters(vehicle, commands.OP_CHARGING_CURRENT)
+    if params:
+        return commands.PARAM_CHARGING_CURRENT in params
+    return "maxChargeCurrentAc" in commands.charging_settings(vehicle)
 
 
 class SkodaApiSwitch(SkodaEntity, SwitchEntity):
@@ -222,3 +252,36 @@ class SkodaChargingSwitch(SkodaControlEntity, SwitchEntity):
     async def async_turn_off(self, **_kwargs: Any) -> None:
         """Stop charging."""
         await self.async_send(commands.charging_stop)
+
+
+class SkodaChargingCurrentSwitch(SkodaControlEntity, SwitchEntity):
+    """Vehicle charging current: on = reduced, off = maximum (one PUT).
+
+    ``setChargingCurrent`` (API 1.3.0) changes ``charging.settings
+    .maxChargeCurrentAc``, the value used when charging starts. It does not
+    change the charging profiles.
+    """
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """``pending``: on or off while a change waits for confirmation."""
+        pending = self.coordinator.pending_command(CommandGroup.CHARGING_CURRENT)
+        if pending is None:
+            return {"pending": None}
+        return {"pending": "on" if pending.expected == "REDUCED" else "off"}
+
+    @property
+    def is_on(self) -> bool | None:
+        """On when the vehicle charges with reduced current (last GET)."""
+        value = commands.charging_settings(self.vehicle or {}).get("maxChargeCurrentAc")
+        if value not in commands.CURRENT_VALUES:
+            return None
+        return value == "REDUCED"
+
+    async def async_turn_on(self, **_kwargs: Any) -> None:
+        """Charge with reduced current."""
+        await self.async_send(lambda v: commands.charging_current(v, "REDUCED"))
+
+    async def async_turn_off(self, **_kwargs: Any) -> None:
+        """Charge with maximum current."""
+        await self.async_send(lambda v: commands.charging_current(v, "MAXIMUM"))

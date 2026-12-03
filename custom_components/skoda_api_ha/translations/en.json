@@ -268,6 +268,17 @@
           "cleared": "Cleared"
         }
       },
+      "last_command_charging_current": {
+        "name": "Last charging current command",
+        "state": {
+          "accepted": "Accepted",
+          "confirmed": "Confirmed",
+          "not_confirmed": "Not confirmed",
+          "rejected": "Rejected",
+          "uncertain": "Uncertain",
+          "cleared": "Cleared"
+        }
+      },
       "last_command_profile": {
         "name": "Last profile command",
         "state": {
@@ -383,8 +394,11 @@
       }
     },
     "switch": {
+      "reduced_charging_current": {
+        "name": "Reduced charging current"
+      },
       "reduced_current": {
-        "name": "Reduced current"
+        "name": "Profile reduced current"
       },
       "auto_unlock_plug": {
         "name": "Unlock cable when charged"
@@ -461,6 +475,9 @@
     },
     "command_not_supported": {
       "message": "The vehicle does not offer this command ({operation}) according to the last update."
+    },
+    "command_current_unknown": {
+      "message": "The vehicle does not report yet which charging current setting it accepts. Try again after the next update."
     },
     "command_spin_required": {
       "message": "This command needs the S-PIN. Enter it under Settings → Devices & services → Škoda API → Configure."

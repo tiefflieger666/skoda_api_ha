@@ -268,6 +268,17 @@
           "cleared": "Gelöscht"
         }
       },
+      "last_command_charging_current": {
+        "name": "Letzter Ladestrom-Befehl",
+        "state": {
+          "accepted": "Angenommen",
+          "confirmed": "Bestätigt",
+          "not_confirmed": "Nicht bestätigt",
+          "rejected": "Abgelehnt",
+          "uncertain": "Unsicher",
+          "cleared": "Gelöscht"
+        }
+      },
       "last_command_profile": {
         "name": "Letzter Profilbefehl",
         "state": {
@@ -383,8 +394,11 @@
       }
     },
     "switch": {
-      "reduced_current": {
+      "reduced_charging_current": {
         "name": "Reduzierter Ladestrom"
+      },
+      "reduced_current": {
+        "name": "Profil reduzierter Ladestrom"
       },
       "auto_unlock_plug": {
         "name": "Ladekabel nach dem Laden entriegeln"
@@ -461,6 +475,9 @@
     },
     "command_not_supported": {
       "message": "Laut der letzten Aktualisierung bietet das Fahrzeug diesen Befehl ({operation}) nicht an."
+    },
+    "command_current_unknown": {
+      "message": "Das Fahrzeug meldet noch nicht, welche Ladestrom-Einstellung es annimmt. Versuchen Sie es nach der nächsten Aktualisierung erneut."
     },
     "command_spin_required": {
       "message": "Dieser Befehl braucht die S-PIN. Tragen Sie sie unter Einstellungen → Geräte & Dienste → Škoda API → Konfigurieren ein."

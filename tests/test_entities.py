@@ -107,6 +107,7 @@ async def test_unique_id_and_disabled_defaults(
         "last_command_climate",
         "last_command_charge_mode",
         "last_command_charge_limit",
+        "last_command_charging_current",
         "last_command_profile",
     }
     assert by_key["battery_level"].entity_id == f"sensor.{ENTITY_PREFIX}_battery"

@@ -3,7 +3,7 @@
 The rules come from a standalone client that was used and tested with the
 same API before this integration. No Home Assistant imports.
 
-The seven operations of the Elroq (``vehicle.operations``):
+The operations of the Elroq (``vehicle.operations``):
 
 =========================  ======  =====================================
 Operation                  Method  Path below ``/api/v1/vehicles/{vin}``
@@ -15,6 +15,7 @@ Operation                  Method  Path below ``/api/v1/vehicles/{vin}``
 ``setChargeMode``          PUT     ``/charging/mode``
 ``setChargingLimit``       PUT     ``/charging/limit``
 ``updateChargingProfile``  PUT     ``/charging-profiles/{id}``
+``setChargingCurrent``     PUT     ``/charging/current`` (API 1.3.0)
 =========================  ======  =====================================
 
 A builder checks everything that only depends on the last GET (operation
@@ -44,6 +45,9 @@ class CommandGroup(StrEnum):
     CLIMATE = "climate"
     CHARGE_MODE = "charge_mode"
     CHARGING_LIMIT = "charging_limit"
+    # Vehicle charging current (``setChargingCurrent``, API 1.3.0), not the
+    # current of a location profile.
+    CHARGING_CURRENT = "charging_current"
     # Charging current and all other profile settings: one PUT of the whole
     # location profile.
     PROFILE = "profile"
@@ -63,6 +67,11 @@ OP_STOP_CLIMATE = "stopAirConditioning"
 OP_CHARGE_MODE = "setChargeMode"
 OP_CHARGING_LIMIT = "setChargingLimit"
 OP_PROFILE = "updateChargingProfile"
+OP_CHARGING_CURRENT = "setChargingCurrent"
+# ``vehicleDependentParameters`` of ``setChargingCurrent``: the one body field
+# the vehicle accepts. MAXIMUM/REDUCED (Elroq) or a limit in amperes.
+PARAM_CHARGING_CURRENT = "chargingCurrent"
+PARAM_CHARGING_CURRENT_AMPERE = "maxChargingCurrentAmpere"
 
 # --- Limits (Swagger and the Elroq, as read on 2026-11-22) -------------------
 
@@ -184,6 +193,19 @@ def with_spin(
     if not spin:
         raise CommandError("spin_required")
     return {**(command.body or {}), "spin": spin}
+
+
+def operation_parameters(vehicle: dict[str, Any], operation: str) -> set[str]:
+    """Names in ``vehicleDependentParameters`` of an operation (API 1.2.0)."""
+    operations = vehicle.get("operations")
+    for item in operations if isinstance(operations, list) else []:
+        if isinstance(item, dict) and item.get("name") == operation:
+            params = item.get("vehicleDependentParameters")
+            return {
+                param.get("name") if isinstance(param, dict) else param
+                for param in (params if isinstance(params, list) else [])
+            } - {None}
+    return set()
 
 
 def _section(vehicle: dict[str, Any], name: str) -> dict[str, Any]:
@@ -426,6 +448,32 @@ def charging_limit(vehicle: dict[str, Any], percent: float) -> Command:
         "PUT",
         "/charging/limit",
         body={"targetStateOfChargeInPercent": value},
+        expected=value,
+    )
+
+
+def charging_current(vehicle: dict[str, Any], value: str) -> Command:
+    """PUT /charging/current with ``chargingCurrent`` MAXIMUM or REDUCED.
+
+    The vehicle names the field it accepts in ``vehicleDependentParameters``.
+    The list is empty while the vehicle's charging settings cannot be read
+    (API: retry later). Vehicles with a limit in amperes are not supported.
+    """
+    _require(vehicle, OP_CHARGING_CURRENT)
+    if value not in CURRENT_VALUES:
+        raise CommandError("invalid_value")
+    params = operation_parameters(vehicle, OP_CHARGING_CURRENT)
+    if not params:
+        raise CommandError("current_unknown")
+    if PARAM_CHARGING_CURRENT not in params:
+        raise CommandError("not_supported", operation=OP_CHARGING_CURRENT)
+    return Command(
+        "charging_current",
+        CommandGroup.CHARGING_CURRENT,
+        OP_CHARGING_CURRENT,
+        "PUT",
+        "/charging/current",
+        body={PARAM_CHARGING_CURRENT: value},
         expected=value,
     )
 
@@ -721,6 +769,8 @@ def _setting_value(pending: PendingCommand, vehicle: dict[str, Any]) -> Any:
         return charging_settings(vehicle).get("preferredChargeMode")
     if pending.group is CommandGroup.CHARGING_LIMIT:
         return charging_settings(vehicle).get("targetStateOfChargeInPercent")
+    if pending.group is CommandGroup.CHARGING_CURRENT:
+        return charging_settings(vehicle).get("maxChargeCurrentAc")
     profiles = _section(vehicle, "chargingProfiles").get("profiles")
     for profile in profiles if isinstance(profiles, list) else []:
         if isinstance(profile, dict) and profile.get("id") == pending.profile_id:
