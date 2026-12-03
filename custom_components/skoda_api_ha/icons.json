@@ -133,6 +133,12 @@
       },
       "last_command_profile": {
         "default": "mdi:console-line"
+      },
+      "aux_heating_state": {
+        "default": "mdi:radiator"
+      },
+      "last_command_aux_heating": {
+        "default": "mdi:console-line"
       }
     },
     "binary_sensor": {
@@ -282,6 +288,12 @@
         "default": "mdi:ev-station",
         "state": {
           "on": "mdi:battery-charging"
+        }
+      },
+      "aux_heating": {
+        "default": "mdi:radiator",
+        "state": {
+          "off": "mdi:radiator-off"
         }
       }
     },

@@ -605,3 +605,62 @@ def test_evaluate_charging_current() -> None:
     assert cmd.evaluate(pending, vehicle, soon, 300) is Verdict.NOT_CONFIRMED
     vehicle["charging"]["settings"]["maxChargeCurrentAc"] = "REDUCED"
     assert cmd.evaluate(pending, vehicle, soon, 300) is Verdict.CONFIRMED
+
+
+# --- Auxiliary heating (not tested on a real vehicle) ---------------------------
+
+
+def _aux_vehicle(
+    state: str = "OFF", captured: str = "2026-11-23T10:01:00+00:00"
+) -> dict[str, Any]:
+    vehicle = command_vehicle(
+        operations=("startAuxiliaryHeating", "stopAuxiliaryHeating")
+    )
+    vehicle["auxiliaryHeating"] = {"state": state, "carCapturedTimestamp": captured}
+    return vehicle
+
+
+def test_aux_heating_builders() -> None:
+    """START with an empty body (S-PIN added later), STOP without a body."""
+    vehicle = _aux_vehicle()
+    start = cmd.aux_heating_start(vehicle)
+    stop = cmd.aux_heating_stop(vehicle)
+    assert (start.method, start.path, start.body, start.expected) == (
+        "POST",
+        "/auxiliary-heating/start",
+        {},
+        True,
+    )
+    assert (stop.path, stop.body, stop.expected) == (
+        "/auxiliary-heating/stop",
+        None,
+        False,
+    )
+    assert start.group is stop.group is CommandGroup.AUX_HEATING
+    assert _reason(cmd.aux_heating_start, command_vehicle()) == "not_supported"
+    vehicle["operations"][0]["requiresSpin"] = True
+    assert cmd.with_spin(start, vehicle, "0815") == {"spin": "0815"}
+    assert cmd.with_spin(stop, vehicle, "0815") is None
+
+
+@pytest.mark.parametrize(
+    ("state", "start", "stop"),
+    [
+        ("HEATING_AUXILIARY", Verdict.CONFIRMED, Verdict.NOT_CONFIRMED),
+        ("PREHEATING", Verdict.CONFIRMED, Verdict.NOT_CONFIRMED),
+        ("VENTILATION", Verdict.CONFIRMED, Verdict.NOT_CONFIRMED),
+        ("OFF", Verdict.NOT_CONFIRMED, Verdict.CONFIRMED),
+        ("UNKNOWN", Verdict.PENDING, Verdict.PENDING),
+    ],
+)
+def test_evaluate_aux_heating(state: str, start: Verdict, stop: Verdict) -> None:
+    """``auxiliaryHeating.state`` decides; old data never says not confirmed."""
+    vehicle = _aux_vehicle(state)
+    soon = NOW + timedelta(minutes=5)
+    started = _pending(cmd.aux_heating_start(vehicle))
+    stopped = _pending(cmd.aux_heating_stop(vehicle))
+    assert cmd.evaluate(started, vehicle, soon, 300) is start
+    assert cmd.evaluate(stopped, vehicle, soon, 300) is stop
+    old = _aux_vehicle(state, captured="2026-11-23T09:00:00+00:00")
+    if start is Verdict.NOT_CONFIRMED:
+        assert cmd.evaluate(started, old, soon, 300) is Verdict.PENDING

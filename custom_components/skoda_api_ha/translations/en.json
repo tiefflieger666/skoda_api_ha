@@ -289,6 +289,26 @@
           "uncertain": "Uncertain",
           "cleared": "Cleared"
         }
+      },
+      "aux_heating_state": {
+        "name": "Auxiliary heating state",
+        "state": {
+          "off": "Off",
+          "preheating": "Preheating",
+          "heating_auxiliary": "Auxiliary heating",
+          "ventilation": "Ventilation"
+        }
+      },
+      "last_command_aux_heating": {
+        "name": "Last auxiliary heating command",
+        "state": {
+          "accepted": "Accepted",
+          "confirmed": "Confirmed",
+          "not_confirmed": "Not confirmed",
+          "rejected": "Rejected",
+          "uncertain": "Uncertain",
+          "cleared": "Cleared"
+        }
       }
     },
     "binary_sensor": {
@@ -420,6 +440,9 @@
       },
       "charging": {
         "name": "Charging"
+      },
+      "aux_heating": {
+        "name": "Auxiliary heating"
       }
     },
     "time": {
@@ -523,6 +546,9 @@
     },
     "command_rejected": {
       "message": "The Škoda API rejected the command ({error})."
+    },
+    "command_rejected_spin": {
+      "message": "The Škoda API rejected the command ({error}). The command carried the S-PIN: check it in the MyŠkoda app before you try again, several wrong attempts may block it."
     },
     "command_refresh_reserve": {
       "message": "Not refreshed: the next regular update is not due yet, and an extra request now would use the last request in reserve. The data is refreshed with the next regular update."

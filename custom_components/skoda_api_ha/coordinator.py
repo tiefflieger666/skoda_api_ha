@@ -847,7 +847,10 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         except SkodaCommandRejectedError as err:
             detail = err.problem or f"http_{err.status}"
             await self._async_command_failed(command, "rejected", detail)
-            raise _command_error("rejected", {"error": detail}) from err
+            # The API documents no error for a wrong S-PIN: point to it on
+            # any refusal of a command that carried one.
+            reason = "rejected_spin" if body and "spin" in body else "rejected"
+            raise _command_error(reason, {"error": detail}) from err
         except SkodaApiError as err:
             # No clear answer: the vehicle may have executed it. Treat a
             # settings change as accepted for the next body (never undo it).
