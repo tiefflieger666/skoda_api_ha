@@ -79,6 +79,7 @@ from .const import (
     LOGGER,
 )
 from .key_change import CandidateOutcome, judge_candidate, key_expiry_warning_at
+from .profiles import ProfileTracker
 from .quota import (
     GOLDEN_RESERVE,
     PollPlan,
@@ -253,6 +254,8 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         self._unsub_confirm_get: CALLBACK_TYPE | None = None
         # Timer for the next change of the key expiry warning.
         self._unsub_key_expiry: CALLBACK_TYPE | None = None
+        # Saved charging profiles that have their own entities.
+        self.profile_tracker = ProfileTracker()
 
     @property
     def polls_per_hour(self) -> int:
@@ -523,6 +526,23 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         else:
             self._reject_candidate(outcome)
 
+    def _book_response(
+        self, started: datetime, response: VehicleResponse, *, extra: bool
+    ) -> None:
+        """Take the quota headers of a successful GET.
+
+        An extra GET (refresh, confirmation) brings the same fresh data as
+        the regular GET, so while regular GETs run it counts as one: the next
+        regular GET follows one interval after it and the reserve stays whole
+        (user 2026-12-03).
+        """
+        quota = response.quota
+        self.quota_state = self.quota_state.with_response(
+            started, quota.limit, quota.remaining, quota.reset_at
+        )
+        if extra and self.regular_polling:
+            self.quota_state = self.quota_state.with_extra_as_regular(started)
+
     async def _async_update_data(self) -> VehicleResponse:
         """Exactly one GET when the planner allows it; no automatic retry.
 
@@ -596,9 +616,7 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
             ) from err
 
         quota = response.quota
-        self.quota_state = self.quota_state.with_response(
-            started, quota.limit, quota.remaining, quota.reset_at
-        )
+        self._book_response(started, response, extra=extra)
         self.last_success_at = dt_util.utcnow()
         if candidate:
             self._finish_candidate(candidate, response)

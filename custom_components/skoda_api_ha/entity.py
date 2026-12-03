@@ -16,8 +16,11 @@ from .commands import (
     CommandError,
     CommandGroup,
     current_profile,
+    current_profile_id,
     operation_names,
+    profile_by_id,
     profile_values,
+    profiles,
 )
 from .const import DOMAIN
 from .coordinator import SkodaDataUpdateCoordinator
@@ -173,17 +176,59 @@ class SkodaControlEntity(SkodaEntity):
     entity_description: SkodaControlDescription
     # A command entity sends at most one request at a time.
     _pending_setting: str | None = None
+    # Saved charging profile this entity changes; None: the profile of the
+    # current vehicle position (or no profile setting at all).
+    _profile_id: int | None = None
+
+    def bind_profile(self, profile: dict[str, Any], *, enabled: bool = True) -> None:
+        """Make this entity change one saved profile, named after it."""
+        profile_id: int = profile["id"]
+        self._profile_id = profile_id
+        description = self.entity_description
+        self._attr_unique_id = (
+            f"{self.coordinator.vin}_profile_{profile_id}_{description.key}"
+        )
+        self._attr_translation_key = f"named_{description.translation_key}"
+        name = profile.get("name")
+        self._attr_translation_placeholders = {
+            "profile": name if isinstance(name, str) and name else str(profile_id)
+        }
+        self._attr_entity_registry_enabled_default = enabled
 
     @property
     def available(self) -> bool:
-        """Unavailable (grey) while the API switch is off."""
-        return super().available and self.coordinator.api_enabled
+        """Unavailable (grey) while the API switch is off.
+
+        An entity of a saved profile is also unavailable while the vehicle
+        does not report that profile.
+        """
+        if not (super().available and self.coordinator.api_enabled):
+            return False
+        if self._profile_id is None:
+            return True
+        vehicle = self.vehicle or {}
+        return any(item["id"] == self._profile_id for item in profiles(vehicle))
+
+    def _pending_for_me(self, group: CommandGroup) -> Any:
+        """Return the pending command of ``group`` if it changes this entity."""
+        pending = self.coordinator.pending_command(group)
+        if pending is None or pending.setting != self._pending_setting:
+            return None
+        if pending.profile_id is not None:
+            target = (
+                self._profile_id
+                if self._profile_id is not None
+                else current_profile_id(self.vehicle or {})
+            )
+            if pending.profile_id != target:
+                return None
+        return pending
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """``pending``: the value a sent command waits for, else None."""
-        pending = self.coordinator.pending_command(self.entity_description.group)
-        if pending is None or pending.setting != self._pending_setting:
+        pending = self._pending_for_me(self.entity_description.group)
+        if pending is None:
             return {"pending": None}
         return {"pending": pending_value(pending.expected)}
 
@@ -208,12 +253,21 @@ class SkodaControlEntity(SkodaEntity):
         await self.coordinator.async_send_command(build)
 
 
-def profile_value(vehicle: Vehicle | None, setting: str) -> Any:
-    """Return a setting of the location profile from the last GET, or None."""
+def profile_value(
+    vehicle: Vehicle | None, setting: str, profile_id: int | None = None
+) -> Any:
+    """Return a profile setting from the last GET, or None.
+
+    Without ``profile_id``: the profile of the current vehicle position.
+    """
     if not vehicle:
         return None
     try:
-        profile = current_profile(vehicle)
+        profile = (
+            current_profile(vehicle)
+            if profile_id is None
+            else profile_by_id(vehicle, profile_id)
+        )
     except CommandError:
         return None
     return profile_values(profile).get(setting)

@@ -11,5 +11,5 @@
   "loggers": ["custom_components.skoda_api_ha"],
   "requirements": [],
   "single_config_entry": false,
-  "version": "0.14.0"
+  "version": "0.15.0"
 }

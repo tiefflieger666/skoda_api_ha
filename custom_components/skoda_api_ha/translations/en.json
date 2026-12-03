@@ -411,6 +411,12 @@
       },
       "profile_min_soc": {
         "name": "Profile minimum charge"
+      },
+      "named_profile_target_soc": {
+        "name": "{profile} target charge"
+      },
+      "named_profile_min_soc": {
+        "name": "{profile} minimum charge"
       }
     },
     "switch": {
@@ -443,6 +449,24 @@
       },
       "aux_heating": {
         "name": "Auxiliary heating"
+      },
+      "named_reduced_current": {
+        "name": "{profile} reduced current"
+      },
+      "named_auto_unlock_plug": {
+        "name": "{profile} unlock cable when charged"
+      },
+      "named_charging_time_1": {
+        "name": "{profile} charging time 1"
+      },
+      "named_charging_time_2": {
+        "name": "{profile} charging time 2"
+      },
+      "named_charging_time_3": {
+        "name": "{profile} charging time 3"
+      },
+      "named_charging_time_4": {
+        "name": "{profile} charging time 4"
       }
     },
     "time": {
@@ -469,6 +493,30 @@
       },
       "charging_time_4_end": {
         "name": "Charging time 4 to"
+      },
+      "named_charging_time_1_start": {
+        "name": "{profile} charging time 1 from"
+      },
+      "named_charging_time_2_start": {
+        "name": "{profile} charging time 2 from"
+      },
+      "named_charging_time_3_start": {
+        "name": "{profile} charging time 3 from"
+      },
+      "named_charging_time_4_start": {
+        "name": "{profile} charging time 4 from"
+      },
+      "named_charging_time_1_end": {
+        "name": "{profile} charging time 1 to"
+      },
+      "named_charging_time_2_end": {
+        "name": "{profile} charging time 2 to"
+      },
+      "named_charging_time_3_end": {
+        "name": "{profile} charging time 3 to"
+      },
+      "named_charging_time_4_end": {
+        "name": "{profile} charging time 4 to"
       }
     },
     "image": {
@@ -510,6 +558,9 @@
     },
     "command_no_location_profile": {
       "message": "The vehicle is not parked at a location with a saved charging profile."
+    },
+    "command_no_profile": {
+      "message": "The vehicle no longer reports this charging profile. It may have been deleted in the MyŠkoda app."
     },
     "command_profile_incomplete": {
       "message": "The charging profile in the last update is incomplete. Wait for the next update."

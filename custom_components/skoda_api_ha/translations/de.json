@@ -411,6 +411,12 @@
       },
       "profile_min_soc": {
         "name": "Profil Mindest-Ladestand"
+      },
+      "named_profile_target_soc": {
+        "name": "{profile} Ziel-Ladestand"
+      },
+      "named_profile_min_soc": {
+        "name": "{profile} Mindest-Ladestand"
       }
     },
     "switch": {
@@ -443,6 +449,24 @@
       },
       "aux_heating": {
         "name": "Standheizung"
+      },
+      "named_reduced_current": {
+        "name": "{profile} reduzierter Ladestrom"
+      },
+      "named_auto_unlock_plug": {
+        "name": "{profile} Ladekabel nach dem Laden entriegeln"
+      },
+      "named_charging_time_1": {
+        "name": "{profile} Ladezeit 1"
+      },
+      "named_charging_time_2": {
+        "name": "{profile} Ladezeit 2"
+      },
+      "named_charging_time_3": {
+        "name": "{profile} Ladezeit 3"
+      },
+      "named_charging_time_4": {
+        "name": "{profile} Ladezeit 4"
       }
     },
     "time": {
@@ -469,6 +493,30 @@
       },
       "charging_time_4_end": {
         "name": "Ladezeit 4 Ende"
+      },
+      "named_charging_time_1_start": {
+        "name": "{profile} Ladezeit 1 Beginn"
+      },
+      "named_charging_time_2_start": {
+        "name": "{profile} Ladezeit 2 Beginn"
+      },
+      "named_charging_time_3_start": {
+        "name": "{profile} Ladezeit 3 Beginn"
+      },
+      "named_charging_time_4_start": {
+        "name": "{profile} Ladezeit 4 Beginn"
+      },
+      "named_charging_time_1_end": {
+        "name": "{profile} Ladezeit 1 Ende"
+      },
+      "named_charging_time_2_end": {
+        "name": "{profile} Ladezeit 2 Ende"
+      },
+      "named_charging_time_3_end": {
+        "name": "{profile} Ladezeit 3 Ende"
+      },
+      "named_charging_time_4_end": {
+        "name": "{profile} Ladezeit 4 Ende"
       }
     },
     "image": {
@@ -510,6 +558,9 @@
     },
     "command_no_location_profile": {
       "message": "Das Fahrzeug steht nicht an einem Ort mit gespeichertem Ladeprofil."
+    },
+    "command_no_profile": {
+      "message": "Das Fahrzeug meldet dieses Ladeprofil nicht mehr. Es wurde eventuell in der MyŠkoda App gelöscht."
     },
     "command_profile_incomplete": {
       "message": "Das Ladeprofil in der letzten Aktualisierung ist unvollständig. Warte auf die nächste Aktualisierung."

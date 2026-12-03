@@ -26,6 +26,7 @@ from .coordinator import (
 )
 from .data import SkodaConfigEntry, SkodaRuntimeData
 from .naming import device_name
+from .profiles import async_setup_profile_cleanup
 from .store import SkodaStore
 
 if TYPE_CHECKING:
@@ -61,6 +62,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SkodaConfigEntry) -> boo
     entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_setup_profile_cleanup(hass, entry)
     return True
 
 

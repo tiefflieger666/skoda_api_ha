@@ -273,26 +273,48 @@ def captured_at(vehicle: dict[str, Any], section: str) -> datetime | None:
     return parsed if parsed.tzinfo is not None else None
 
 
-def current_profile(vehicle: dict[str, Any]) -> dict[str, Any]:
-    """Profile of the current vehicle position, copied as the API sent it."""
-    profiles = _section(vehicle, "chargingProfiles")
-    current = profiles.get("currentVehiclePositionProfile")
-    if not isinstance(current, dict) or not isinstance(current.get("id"), int):
-        raise CommandError("no_location_profile")
-    items = profiles.get("profiles")
-    matches = [
+def profiles(vehicle: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the saved charging profiles with an integer id, as the API sent them."""
+    items = _section(vehicle, "chargingProfiles").get("profiles")
+    return [
         item
         for item in (items if isinstance(items, list) else [])
-        if isinstance(item, dict) and item.get("id") == current["id"]
+        if isinstance(item, dict) and isinstance(item.get("id"), int)
     ]
+
+
+def profile_by_id(vehicle: dict[str, Any], profile_id: int) -> dict[str, Any]:
+    """Return saved charging profile ``profile_id``, as the API sent it."""
+    matches = [item for item in profiles(vehicle) if item["id"] == profile_id]
     if len(matches) != 1:
-        raise CommandError("no_location_profile")
+        raise CommandError("no_profile")
     profile = matches[0]
     if any(name not in profile for name in PROFILE_FIELDS) or not isinstance(
         profile.get("settings"), dict
     ):
         raise CommandError("profile_incomplete")
     return profile
+
+
+def current_profile_id(vehicle: dict[str, Any]) -> int | None:
+    """Id of the profile of the current vehicle position, if any."""
+    current = _section(vehicle, "chargingProfiles").get("currentVehiclePositionProfile")
+    if not isinstance(current, dict) or not isinstance(current.get("id"), int):
+        return None
+    return current["id"]
+
+
+def current_profile(vehicle: dict[str, Any]) -> dict[str, Any]:
+    """Profile of the current vehicle position, copied as the API sent it."""
+    profile_id = current_profile_id(vehicle)
+    if profile_id is None:
+        raise CommandError("no_location_profile")
+    try:
+        return profile_by_id(vehicle, profile_id)
+    except CommandError as err:
+        if err.reason == "no_profile":
+            raise CommandError("no_location_profile") from err
+        raise
 
 
 def _require(vehicle: dict[str, Any], operation: str) -> None:
@@ -606,17 +628,24 @@ def profile_values(profile: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def profile_setting(vehicle: dict[str, Any], setting: str, value: Any) -> Command:
+def profile_setting(
+    vehicle: dict[str, Any], setting: str, value: Any, profile_id: int | None = None
+) -> Command:
     """PUT /charging-profiles/{id}: the whole profile, one setting changed.
 
     The vehicle applies the profile as a whole, so the body is the complete
-    location profile from the last GET (id, name, settings, preferred
-    charging times and timers). Only ``setting`` changes.
+    profile from the last GET (id, name, settings, preferred charging times
+    and timers). Only ``setting`` changes. Without ``profile_id`` the profile
+    of the current vehicle position is changed.
     """
     if setting not in PROFILE_SETTINGS:
         raise CommandError("invalid_value")
     _require(vehicle, OP_PROFILE)
-    profile = current_profile(vehicle)
+    profile = (
+        current_profile(vehicle)
+        if profile_id is None
+        else profile_by_id(vehicle, profile_id)
+    )
     value = normalize_profile_value(setting, value)
     if value is None:
         raise CommandError("invalid_value")

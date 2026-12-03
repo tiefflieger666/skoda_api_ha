@@ -15,6 +15,9 @@ Rules:
 * After every response the next GET is recomputed from ``RateLimit-Remaining``
   and ``RateLimit-Reset``, so the use of other clients of the same VIN counts.
 * After 429 nothing is sent until ``Retry-After`` (plus a guard) has passed.
+* A successful extra GET (manual refresh, confirmation GET) restarts the
+  regular GET clock and counts as a regular GET, not as a request from the
+  reserve (only while regular GETs run).
 * Golden reserve: an extra request (command, confirmation GET, manual
   refresh) is allowed only if afterwards there are still enough requests for
   every regular GET until the reset plus one unused request.
@@ -171,6 +174,19 @@ class QuotaState:
             remaining=None if self.remaining is None else max(0, self.remaining - 1),
             last_request_at=at,
             extra_requests=(*kept, at),
+        )
+
+    def with_extra_as_regular(self, at: datetime) -> QuotaState:
+        """Book a successful extra GET as the regular GET it replaces.
+
+        A manual refresh or a confirmation GET returns the same fresh data as
+        a regular GET and restarts the GET clock (``with_response``), so the
+        next regular GET follows one interval later. It is then no longer
+        taken from the reserve: the reserve for commands stays whole and the
+        regular GETs until the reset are one fewer.
+        """
+        return replace(
+            self, extra_requests=tuple(t for t in self.extra_requests if t != at)
         )
 
     def extra_spent(self, now: datetime) -> int:
