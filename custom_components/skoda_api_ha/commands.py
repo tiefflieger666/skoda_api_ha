@@ -152,6 +152,40 @@ def operation_names(vehicle: dict[str, Any]) -> set[str]:
     return names
 
 
+def operation_requires_spin(vehicle: dict[str, Any], operation: str) -> bool:
+    """Whether the last GET marks the operation with ``requiresSpin`` (1.3.0)."""
+    operations = vehicle.get("operations")
+    for item in operations if isinstance(operations, list) else []:
+        if isinstance(item, dict) and item.get("name") == operation:
+            return item.get("requiresSpin") is True
+    return False
+
+
+SPIN_RE = re.compile(r"^[0-9]{4}$")
+
+
+def valid_spin(value: str) -> bool:
+    """Return whether the S-PIN has exactly four digits (set in the MyŠkoda app)."""
+    return bool(SPIN_RE.match(value))
+
+
+def with_spin(
+    command: Command, vehicle: dict[str, Any], spin: str | None
+) -> dict[str, Any] | None:
+    """Return the request body, with the S-PIN only where the API asks for it.
+
+    The S-PIN never goes into ``Command`` or ``PendingCommand``: it is added
+    to a copy of the body right before sending, so it is never stored or
+    logged. Raises ``CommandError("spin_required")`` when the operation needs
+    an S-PIN and none is set.
+    """
+    if not operation_requires_spin(vehicle, command.operation):
+        return command.body
+    if not spin:
+        raise CommandError("spin_required")
+    return {**(command.body or {}), "spin": spin}
+
+
 def _section(vehicle: dict[str, Any], name: str) -> dict[str, Any]:
     value = vehicle.get(name)
     return value if isinstance(value, dict) else {}

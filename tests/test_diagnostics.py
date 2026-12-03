@@ -18,6 +18,7 @@ from custom_components.skoda_api_ha.const import (
     CONF_API_KEY_CANDIDATE,
     CONF_CHARGER_POWER_ENTITY,
     CONF_POLLS_PER_HOUR,
+    CONF_SPIN,
 )
 
 from .const import API_KEY, NEW_API_KEY, QUOTA_HEADERS, VEHICLE_URL, VIN, full_vehicle
@@ -42,6 +43,7 @@ PRIVATE = (
     "46.0",
     "14.5",
     "sensor.wallbox_power",
+    "0815",
 )
 
 
@@ -58,6 +60,13 @@ async def _setup(
         options={**entry.options, **changes.get("options", {})},
     )
     vehicle = full_vehicle()
+    vehicle["operations"].append(
+        {
+            "name": "setChargingCurrent",
+            "vehicleDependentParameters": [{"name": "chargingCurrent"}],
+            "requiresSpin": False,
+        }
+    )
     vehicle["renderUrl"] = f"https://example.invalid/render/{VIN}.png"
     aioclient_mock.get(
         VEHICLE_URL,
@@ -85,7 +94,7 @@ async def test_diagnostics_without_private_data(
         hass,
         aioclient_mock,
         config_entry,
-        data={CONF_API_KEY_CANDIDATE: NEW_API_KEY},
+        data={CONF_API_KEY_CANDIDATE: NEW_API_KEY, CONF_SPIN: "0815"},
         options={CONF_CHARGER_POWER_ENTITY: "sensor.wallbox_power"},
     )
     result = await get_diagnostics_for_config_entry(hass, hass_client, config_entry)
@@ -98,6 +107,18 @@ async def test_diagnostics_without_private_data(
     assert result["polling"]["polls_per_hour"] == 12
     assert result["quota"]["remaining"] == 11
     assert result["vehicle"]["charging"]["status"]["state"] == "CHARGING"
+    assert result["entry"]["data"][CONF_SPIN] == "**REDACTED**"
+    # Operation names survive the redaction of ``name``.
+    assert result["operations"][0] == {
+        "operation": "startCharging",
+        "parameters": [],
+        "requires_spin": None,
+    }
+    assert result["operations"][-1] == {
+        "operation": "setChargingCurrent",
+        "parameters": ["chargingCurrent"],
+        "requires_spin": False,
+    }
 
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")

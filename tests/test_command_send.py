@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.skoda_api_ha import commands as cmd
 from custom_components.skoda_api_ha.commands import CommandGroup
-from custom_components.skoda_api_ha.const import DOMAIN
+from custom_components.skoda_api_ha.const import CONF_SPIN, DOMAIN
 from custom_components.skoda_api_ha.store import storage_key
 
 from .conftest import setup_integration
@@ -405,3 +405,60 @@ async def test_unconfirmed_after_timeout(
     assert coordinator.commands.results[CommandGroup.CHARGING].result == (
         "not_confirmed"
     )
+
+
+SPIN = "0815"
+
+
+async def test_spin_only_for_operations_that_require_it(  # noqa: PLR0913, PLR0917
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    hass_storage: dict[str, Any],
+) -> None:
+    """``requiresSpin``: refused without an S-PIN, sent only in that request."""
+    freezer.move_to(NOW)
+    vehicle = command_vehicle()
+    for operation in vehicle["operations"]:
+        operation["requiresSpin"] = operation["name"] == cmd.OP_START_CHARGING
+    aioclient_mock.get(VEHICLE_URL, json={"vehicle": vehicle}, headers=QUOTA_HEADERS)
+    await setup_integration(hass, config_entry)
+    add_listener(config_entry)
+    aioclient_mock.clear_requests()
+    freezer.tick(timedelta(seconds=30))
+    coordinator = config_entry.runtime_data.coordinator
+    remaining = coordinator.quota_state.remaining
+
+    # No S-PIN: refused before sending, no quota used.
+    with pytest.raises(ServiceValidationError) as err:
+        coordinator.check_command(cmd.charging_start)
+    assert err.value.translation_key == "command_spin_required"
+    with pytest.raises(ServiceValidationError) as err:
+        await coordinator.async_send_command(cmd.charging_start)
+    assert err.value.translation_key == "command_spin_required"
+    assert aioclient_mock.call_count == 0
+    assert coordinator.quota_state.remaining == remaining
+
+    hass.config_entries.async_update_entry(
+        config_entry, data={**config_entry.data, CONF_SPIN: SPIN}
+    )
+    await hass.async_block_till_done()
+    caplog.set_level("DEBUG")
+    aioclient_mock.post(START_URL, status=202, headers=COMMAND_HEADERS)
+    aioclient_mock.put(LIMIT_URL, status=202, headers=COMMAND_HEADERS)
+    await coordinator.async_send_command(cmd.charging_start)
+    assert aioclient_mock.mock_calls[-1][2] == {"spin": SPIN}
+
+    # An operation without ``requiresSpin`` never carries the S-PIN.
+    freezer.tick(timedelta(seconds=30))
+    await coordinator.async_send_command(lambda v: cmd.charging_limit(v, 90))
+    assert aioclient_mock.mock_calls[-1][2] == {"targetStateOfChargeInPercent": 90}
+    await hass.async_block_till_done()
+
+    # Never stored with the pending command or written to the log.
+    saved = hass_storage[storage_key(config_entry.entry_id)]["data"]
+    assert saved["commands"]["pending"]
+    assert SPIN not in str(saved)
+    assert SPIN not in caplog.text

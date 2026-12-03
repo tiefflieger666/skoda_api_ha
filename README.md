@@ -65,6 +65,7 @@ Settings → Devices & services → Add integration → **Škoda API**.
 | API key | The key (`X-API-Key`) from the MyŠkoda app (Profile → Smart home). |
 | VIN | Vehicle identification number (17 characters). |
 | Device name | What the device name is based on: **vehicle name** (default), **license plate** or **VIN**. The license plate and the VIN are private data. |
+| S-PIN (optional) | Only for commands the Škoda API protects with the S-PIN. Leave it empty if you do not need it; see [S-PIN](#s-pin). |
 | Charger power sensor (optional) | Only if you have one: a Home Assistant sensor with the current power of your own charger (wallbox) in W. It confirms the start and stop of charging faster and without extra requests. Leave it empty if you have no such sensor; everything works without it, and commands are then confirmed by the Škoda API (next regular update). |
 
 Checking the key uses one request from the hourly API quota of the vehicle.
@@ -79,6 +80,18 @@ Checking the key uses one request from the hourly API quota of the vehicle.
 | Charger power: charging from (W) | 500 | Only with a charger power sensor. A start of charging is confirmed when the charger delivers at least this power for 20 seconds. Choose a value your charger reliably exceeds while charging. |
 | Charger power: idle up to (W) | 10 | Only with a charger power sensor. A stop of charging is confirmed when the power stays at or below this value for 20 seconds. Choose a value above your charger's standby power; it must be lower than the charging threshold. |
 | API key expiry warning | on | A repair message 7 days before the API key expires (see [API key expiry warning](#api-key-expiry-warning)). |
+| S-PIN | empty | Optional. Can be added, changed or removed (clear the field) at any time, see [S-PIN](#s-pin). |
+
+### S-PIN
+The **S-PIN** is the 4-digit security PIN (digits 0–9) of your MyŠkoda account. You set it in the **MyŠkoda app** on your phone, which asks for it before sensitive functions such as locking. It is not the API key and not the PIN of the car.
+
+Since API version 1.3.0, the Škoda API marks each operation of your vehicle with `requiresSpin`. Such a command must carry the S-PIN. **Today only starting the auxiliary heating needs it** (`startAuxiliaryHeating`, vehicles with auxiliary heating); charging, air conditioning, charge mode, charge limit and the charging profile do not. Škoda may protect more operations later. This integration has no auxiliary heating control yet; the setting is ready for it and for any operation Škoda protects later.
+
+- **Where:** enter it as **S-PIN (optional)** when adding the vehicle, or later under Settings → Devices & services → Škoda API → **Configure**. To remove it, clear the field and save. Changing it uses no API request and is not checked against the API; a wrong S-PIN shows up only when a protected command is rejected.
+- **When it is sent:** only with commands whose operation the last update marks with `requiresSpin`, and only inside that request (HTTPS). Other commands never carry it.
+- **Without an S-PIN** a protected command is not sent; Home Assistant shows *This command needs the S-PIN*.
+- **How it is stored:** like the API key, in the configuration of the integration in Home Assistant (`.storage`, not encrypted, as for every Home Assistant integration). It is never written to the log, to the pending command state or to the diagnostics download. Protect your Home Assistant backups like any other secrets.
+- **Wrong S-PIN:** the MyŠkoda app may block the S-PIN after several wrong attempts. If a protected command is rejected, check the S-PIN in the app before you try again.
 
 ### Best practice: charging at home
 The integration does not copy your charger power sensor into the Škoda device: it is your wallbox's entity, and a copy would only duplicate it. For automations (for example a charging log) create your own binary sensor with the built-in **Threshold** helper instead:

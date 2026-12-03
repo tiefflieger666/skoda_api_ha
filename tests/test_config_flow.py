@@ -20,6 +20,7 @@ from custom_components.skoda_api_ha.const import (
     CONF_DEVICE_NAME_SOURCE,
     CONF_KEY_EXPIRY_WARNING,
     CONF_POLLS_PER_HOUR,
+    CONF_SPIN,
     CONF_VIN,
     DOMAIN,
     NAME_SOURCE_LICENSE_PLATE,
@@ -457,4 +458,97 @@ async def test_options_flow_charger_thresholds(
     meter = config_entry.runtime_data.coordinator._meter
     assert meter is not None
     assert (meter.active_w, meter.quiet_w) == (1200.0, 50.0)
+    assert aioclient_mock.call_count == calls_after_setup
+
+
+SPIN = "0815"
+
+
+@pytest.mark.usefixtures("mock_setup_entry")
+async def test_user_flow_with_spin(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """The optional S-PIN is stored in the entry data, never in the options."""
+    aioclient_mock.get(VEHICLE_URL, json=vehicle_body(), headers=QUOTA_HEADERS)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, CONF_SPIN: f" {SPIN} "}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {CONF_API_KEY: API_KEY, CONF_VIN: VIN, CONF_SPIN: SPIN}
+    assert CONF_SPIN not in result["options"]
+    # The S-PIN is not sent with the key check.
+    _, url, data, headers = aioclient_mock.mock_calls[0]
+    assert SPIN not in f"{url}{data}{headers}"
+
+
+@pytest.mark.usefixtures("mock_setup_entry")
+@pytest.mark.parametrize("spin", ["123", "12345", "12a4", "١٢٣٤"])
+async def test_user_flow_invalid_spin(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, spin: str
+) -> None:
+    """An S-PIN that is not exactly four digits 0-9 is rejected before any GET."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, CONF_SPIN: spin}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_SPIN: "invalid_spin"}
+    assert aioclient_mock.call_count == 0
+
+
+async def test_options_flow_set_change_and_clear_spin(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """The S-PIN can be added, changed and removed in the options, without a GET."""
+    aioclient_mock.get(VEHICLE_URL, json=vehicle_body(), headers=QUOTA_HEADERS)
+    with patch("custom_components.skoda_api_ha.PLATFORMS", []):
+        await setup_integration(hass, config_entry)
+    calls_after_setup = aioclient_mock.call_count
+    base = {
+        CONF_DEVICE_NAME_SOURCE: NAME_SOURCE_VEHICLE_NAME,
+        CONF_POLLS_PER_HOUR: 12,
+        CONF_CONFIRM_GET: False,
+    }
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**base, CONF_SPIN: "12"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_SPIN: "invalid_spin"}
+    assert CONF_SPIN not in config_entry.data
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**base, CONF_SPIN: SPIN}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.data[CONF_SPIN] == SPIN
+    assert config_entry.data[CONF_API_KEY] == API_KEY
+    assert CONF_SPIN not in config_entry.options
+    assert config_entry.runtime_data.coordinator.spin == SPIN
+    # Saving the S-PIN does not reload the entry (same key).
+    assert config_entry.state is ConfigEntryState.LOADED
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    field = next(key for key in result["data_schema"].schema if key == CONF_SPIN)
+    assert field.description == {"suggested_value": SPIN}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**base, CONF_SPIN: "4321"}
+    )
+    await hass.async_block_till_done()
+    assert config_entry.data[CONF_SPIN] == "4321"
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], base)
+    await hass.async_block_till_done()
+    assert CONF_SPIN not in config_entry.data
+    assert config_entry.runtime_data.coordinator.spin is None
     assert aioclient_mock.call_count == calls_after_setup

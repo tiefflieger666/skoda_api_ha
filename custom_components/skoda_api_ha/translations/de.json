@@ -8,12 +8,14 @@
           "api_key": "API-Schlüssel",
           "vin": "FIN",
           "device_name_source": "Gerätename",
+          "spin": "S-PIN (optional)",
           "charger_power_entity": "Leistungssensor der Wallbox (optional)"
         },
         "data_description": {
           "api_key": "Der Schlüssel (X-API-Key) aus der MyŠkoda-App. Er läuft ab und muss rechtzeitig ersetzt werden.",
           "vin": "Fahrzeug-Identifizierungsnummer, 17 Zeichen.",
           "device_name_source": "Worauf der Gerätename und die Entitätsnamen basieren. Standard ist der Fahrzeugname, da Kennzeichen und FIN private Daten sind.",
+          "spin": "Nur für Befehle nötig, die die Škoda API mit der S-PIN schützt (derzeit Standheizung). Die 4-stellige S-PIN, die Sie in der MyŠkoda-App festgelegt haben. Wird wie der API-Schlüssel gespeichert und nie ins Protokoll oder in die Diagnose geschrieben. Leer lassen, wenn Sie sie nicht brauchen.",
           "charger_power_entity": "Nur falls vorhanden: ein Sensor mit der aktuellen Leistung Ihrer eigenen Wallbox, in W. Er bestätigt Start und Stopp des Ladens schneller und ohne zusätzliche Anfragen. Sonst leer lassen; Befehle werden dann über die Škoda API bestätigt (nächste regelmäßige Aktualisierung)."
         }
       },
@@ -40,7 +42,8 @@
       "cannot_connect": "Verbindung zur Škoda API fehlgeschlagen.",
       "unexpected_response": "Die Škoda API hat eine unerwartete Antwort geliefert.",
       "unknown": "Unerwarteter Fehler.",
-      "same_key": "Dieser Schlüssel wird bereits verwendet."
+      "same_key": "Dieser Schlüssel wird bereits verwendet.",
+      "invalid_spin": "Die S-PIN muss genau 4 Ziffern (0–9) haben."
     },
     "abort": {
       "already_configured": "Dieses Fahrzeug ist bereits eingerichtet.",
@@ -60,7 +63,8 @@
           "charger_power_entity": "Leistungssensor der Wallbox (optional)",
           "charger_active_w": "Ladeleistung: lädt ab (W)",
           "charger_quiet_w": "Ladeleistung: inaktiv bis (W)",
-          "key_expiry_warning": "Warnung vor Ablauf des API-Schlüssels"
+          "key_expiry_warning": "Warnung vor Ablauf des API-Schlüssels",
+          "spin": "S-PIN (optional)"
         },
         "data_description": {
           "device_name_source": "Ändert nur die Anzeigenamen. Entitäts-IDs und eindeutige IDs bleiben gleich.",
@@ -69,12 +73,14 @@
           "charger_power_entity": "Nur falls vorhanden: ein Sensor mit der aktuellen Leistung Ihrer eigenen Wallbox, in W. Er bestätigt Start und Stopp des Ladens schneller und ohne zusätzliche Anfragen. Sonst leer lassen; Befehle werden dann über die Škoda API bestätigt (nächste regelmäßige Aktualisierung).",
           "charger_active_w": "Nur mit einem Leistungssensor der Wallbox. Der Ladestart gilt als bestätigt, wenn die Wallbox mindestens diese Leistung 20 Sekunden lang liefert. Standard 500 W. Wähle einen Wert, den deine Wallbox beim Laden sicher überschreitet.",
           "charger_quiet_w": "Nur mit einem Leistungssensor der Wallbox. Der Ladestopp gilt als bestätigt, wenn die Leistung 20 Sekunden lang höchstens diesen Wert hat. Standard 10 W. Wähle einen Wert über der Standby-Leistung deiner Wallbox. Muss kleiner als die Ladeschwelle sein.",
-          "key_expiry_warning": "Zeigt ab 7 Tagen vor Ablauf des API-Schlüssels eine Reparaturmeldung (Einstellungen → System → Reparaturen). Sie wird bei jedem Start geprüft und verschwindet von selbst, sobald ein neuer Schlüssel verwendet wird."
+          "key_expiry_warning": "Zeigt ab 7 Tagen vor Ablauf des API-Schlüssels eine Reparaturmeldung (Einstellungen → System → Reparaturen). Sie wird bei jedem Start geprüft und verschwindet von selbst, sobald ein neuer Schlüssel verwendet wird.",
+          "spin": "Nur für Befehle nötig, die die Škoda API mit der S-PIN schützt (derzeit Standheizung). Die 4-stellige S-PIN, die Sie in der MyŠkoda-App festgelegt haben. Feld leeren, um sie zu entfernen."
         }
       }
     },
     "error": {
-      "charger_thresholds": "Die Schwelle für inaktiv muss kleiner als die Ladeschwelle sein."
+      "charger_thresholds": "Die Schwelle für inaktiv muss kleiner als die Ladeschwelle sein.",
+      "invalid_spin": "Die S-PIN muss genau 4 Ziffern (0–9) haben."
     }
   },
   "selector": {
@@ -455,6 +461,9 @@
     },
     "command_not_supported": {
       "message": "Laut der letzten Aktualisierung bietet das Fahrzeug diesen Befehl ({operation}) nicht an."
+    },
+    "command_spin_required": {
+      "message": "Dieser Befehl braucht die S-PIN. Tragen Sie sie unter Einstellungen → Geräte & Dienste → Škoda API → Konfigurieren ein."
     },
     "command_invalid_value": {
       "message": "Dieser Wert ist für diesen Befehl nicht erlaubt."

@@ -531,3 +531,38 @@ def test_evaluate_setting_not_confirmed_by_fresh_data() -> None:
     assert cmd.evaluate(pending, old, soon, 300) is Verdict.PENDING
     fresh = command_vehicle(captured="2026-11-23T10:03:00+00:00")
     assert cmd.evaluate(pending, fresh, soon, 300) is Verdict.NOT_CONFIRMED
+
+
+# --- S-PIN (API 1.3.0) ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("spin", "valid"),
+    [("0815", True), ("0000", True), ("123", False), ("12345", False), ("12a4", False)],
+)
+def test_valid_spin(spin: str, *, valid: bool) -> None:
+    """An S-PIN is exactly four digits 0-9."""
+    assert cmd.valid_spin(spin) is valid
+
+
+def test_with_spin() -> None:
+    """The S-PIN goes into a copy of the body, only when ``requiresSpin``."""
+    vehicle = command_vehicle()
+    start = cmd.charging_start(vehicle)
+    limit = cmd.charging_limit(vehicle, 90)
+    # Not required (missing flag, false flag, plain string list).
+    assert cmd.with_spin(start, vehicle, "0815") is None
+    vehicle["operations"][0]["requiresSpin"] = False
+    assert cmd.with_spin(start, vehicle, None) is None
+    plain = {**vehicle, "operations": [op["name"] for op in vehicle["operations"]]}
+    assert not cmd.operation_requires_spin(plain, cmd.OP_START_CHARGING)
+
+    for operation in vehicle["operations"]:
+        operation["requiresSpin"] = True
+    assert _reason(cmd.with_spin, start, vehicle, None) == "spin_required"
+    assert _reason(cmd.with_spin, start, vehicle, "") == "spin_required"
+    assert cmd.with_spin(start, vehicle, "0815") == {"spin": "0815"}
+    body = cmd.with_spin(limit, vehicle, "0815")
+    assert body == {"targetStateOfChargeInPercent": 90, "spin": "0815"}
+    # The command itself never holds the S-PIN.
+    assert limit.body == {"targetStateOfChargeInPercent": 90}
