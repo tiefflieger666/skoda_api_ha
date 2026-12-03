@@ -621,6 +621,21 @@
     },
     "climate_temperature_confirm_start": {
       "message": "Die Klimatisierung ist aus. Die API kann eine Temperatur nur mit einem Start senden: {temperature} °C starten die Klimatisierung jetzt mit einer Anfrage aus dem API-Kontingent ({remaining} Anfragen übrig bis {reset}, davon {spare} frei für Befehle). Stelle innerhalb von {seconds} s erneut {temperature} °C ein, um sie zu starten."
+    },
+    "command_no_timer": {
+      "message": "Das Ladeprofil hat keine Abfahrtszeit {timer}."
+    },
+    "action_not_profile_entity": {
+      "message": "{entity_id} ist keine Ladeprofil-Steuerung der Škoda API Integration."
+    },
+    "action_one_profile": {
+      "message": "Wähle Steuerungen genau eines Ladeprofils eines Fahrzeugs."
+    },
+    "action_not_loaded": {
+      "message": "Die Škoda API Integration dieses Fahrzeugs ist nicht geladen."
+    },
+    "action_no_changes": {
+      "message": "Setze mindestens ein Feld, das geändert werden soll."
     }
   },
   "issues": {
@@ -651,6 +666,38 @@
     "key_expired": {
       "title": "Škoda API-Schlüssel abgelaufen ({name})",
       "description": "Der API-Schlüssel für {name} ist am {expires} abgelaufen. Erstelle in der MyŠkoda-App (Profil → Smart Home) einen neuen Schlüssel und gib ihn im Dialog zur erneuten Authentifizierung oder unter Einstellungen → Geräte & Dienste → Škoda API → ⋮ → Neu konfigurieren ein. Diese Meldung verschwindet, sobald der neue Schlüssel verwendet wird."
+    }
+  },
+  "services": {
+    "update_charging_profile": {
+      "name": "Ladeprofil ändern",
+      "description": "Ändert mehrere Einstellungen eines Ladeprofils mit einer Anfrage an die Škoda API. Nur die gesetzten Felder ändern sich; alles andere bleibt, wie es das Fahrzeug gemeldet hat.",
+      "fields": {
+        "target_soc": {
+          "name": "Ziel-Ladestand",
+          "description": "Bis zu diesem Stand laden (50–100 %, Schritte von 10)."
+        },
+        "min_soc": {
+          "name": "Mindest-Ladestand",
+          "description": "Darunter lädt das Fahrzeug sofort (0–50 %, Schritte von 10)."
+        },
+        "reduced_current": {
+          "name": "Reduzierter Ladestrom",
+          "description": "An: reduzierter Ladestrom, aus: maximal."
+        },
+        "unlock_cable": {
+          "name": "Ladekabel nach dem Laden entriegeln",
+          "description": "Das Ladekabel nach Ende des Ladens entriegeln."
+        },
+        "preferred_charging_times": {
+          "name": "Bevorzugte Ladezeiten",
+          "description": "Liste von Änderungen: number (1–4) und enabled, start, end (HH:MM). Beginn und Ende gehören zusammen."
+        },
+        "timers": {
+          "name": "Abfahrtszeiten",
+          "description": "Liste von Änderungen: number und enabled, time (HH:MM), days (wöchentlich) oder one_off_day (einmalig). Am Fahrzeug noch nicht getestet."
+        }
+      }
     }
   }
 }

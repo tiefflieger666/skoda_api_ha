@@ -12,6 +12,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .commands import (
+    MULTI_SETTING,
     Command,
     CommandError,
     CommandGroup,
@@ -210,9 +211,20 @@ class SkodaControlEntity(SkodaEntity):
         return any(item["id"] == self._profile_id for item in profiles(vehicle))
 
     def _pending_for_me(self, group: CommandGroup) -> Any:
-        """Return the pending command of ``group`` if it changes this entity."""
+        """Return the value a pending command of ``group`` sets here, else None.
+
+        A command of the action ``update_charging_profile`` changes several
+        settings at once; each of them shows its own expected value.
+        """
         pending = self.coordinator.pending_command(group)
-        if pending is None or pending.setting != self._pending_setting:
+        if pending is None:
+            return None
+        expected = pending.expected
+        if pending.setting == MULTI_SETTING and isinstance(expected, dict):
+            if self._pending_setting not in expected:
+                return None
+            expected = expected[self._pending_setting]
+        elif pending.setting != self._pending_setting:
             return None
         if pending.profile_id is not None:
             target = (
@@ -222,15 +234,15 @@ class SkodaControlEntity(SkodaEntity):
             )
             if pending.profile_id != target:
                 return None
-        return pending
+        return expected
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """``pending``: the value a sent command waits for, else None."""
-        pending = self._pending_for_me(self.entity_description.group)
-        if pending is None:
+        expected = self._pending_for_me(self.entity_description.group)
+        if expected is None:
             return {"pending": None}
-        return {"pending": pending_value(pending.expected)}
+        return {"pending": pending_value(expected)}
 
     @property
     def icon(self) -> str | None:

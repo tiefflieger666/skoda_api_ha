@@ -561,6 +561,22 @@ PROFILE_SETTINGS: tuple[str, ...] = (
     *(f"time_{n}" for n in range(1, PROFILE_SLOTS + 1)),
 )
 _SLOT_RE = re.compile(r"^time_(\d)(_enabled)?$")
+# Timers (departure times) of a profile: only through the action
+# ``update_charging_profile`` (not tested on a vehicle yet).
+_TIMER_RE = re.compile(r"^timer_(\d{1,2})_(enabled|time|days|one_off_day)$")
+TIMER_RECURRING = "RECURRING"
+TIMER_ONE_OFF = "ONE_OFF"
+WEEKDAYS: tuple[str, ...] = (
+    "MONDAY",
+    "TUESDAY",
+    "WEDNESDAY",
+    "THURSDAY",
+    "FRIDAY",
+    "SATURDAY",
+    "SUNDAY",
+)
+# Setting of a command that changes several values at once (the action).
+MULTI_SETTING = "multi"
 
 
 def _slot(setting: str) -> tuple[int, bool]:
@@ -568,6 +584,11 @@ def _slot(setting: str) -> tuple[int, bool]:
     if match is None:  # pragma: no cover - guarded by PROFILE_SETTINGS
         raise CommandError("invalid_value")
     return int(match.group(1)) - 1, bool(match.group(2))
+
+
+def is_profile_setting(setting: str) -> bool:
+    """Whether ``setting`` names a profile value (incl. timers)."""
+    return setting in PROFILE_SETTINGS or _TIMER_RE.match(setting) is not None
 
 
 def _window(value: Any) -> str | None:
@@ -580,7 +601,43 @@ def _window(value: Any) -> str | None:
     return f"{parts[0]}-{parts[1]}"
 
 
-def normalize_profile_value(setting: str, value: Any) -> Any:
+def _clock(value: Any) -> str | None:
+    """Canonical ``HH:MM`` (seconds dropped) or None."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if len(value) == 8 and value.endswith(":00"):  # noqa: PLR2004 - HH:MM:SS
+        value = value[:5]
+    return value if _TIME_RE.match(value) else None
+
+
+def _day(value: Any) -> str | None:
+    return (
+        value.upper() if isinstance(value, str) and value.upper() in WEEKDAYS else None
+    )
+
+
+def _days(value: Any) -> list[str] | None:
+    """Week days in week order without repeats, or None when invalid or empty."""
+    if not isinstance(value, list | tuple) or not value:
+        return None
+    days = {_day(item) for item in value}
+    if None in days:
+        return None
+    return [day for day in WEEKDAYS if day in days]
+
+
+def _normalize_timer(kind: str, value: Any) -> Any:
+    if kind == "enabled":
+        return value if isinstance(value, bool) else None
+    if kind == "time":
+        return _clock(value)
+    if kind == "days":
+        return _days(value)
+    return _day(value)
+
+
+def normalize_profile_value(setting: str, value: Any) -> Any:  # noqa: PLR0911
     """Canonical value for a profile setting, or None when invalid."""
     if setting == "max_current":
         return value if value in CURRENT_VALUES else None
@@ -590,10 +647,29 @@ def normalize_profile_value(setting: str, value: Any) -> Any:
         return _percent(value, MIN_SOC_MIN, MIN_SOC_MAX, MIN_SOC_STEP)
     if setting == "auto_unlock":
         return value if value in AUTO_UNLOCK_VALUES else None
+    if (timer := _TIMER_RE.match(setting)) is not None:
+        return _normalize_timer(timer.group(2), value)
     _, is_enabled = _slot(setting)
     if is_enabled:
         return value if isinstance(value, bool) else None
     return _window(value)
+
+
+def _timer_values(timers: Any) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for n, raw in enumerate(timers if isinstance(timers, list) else [], start=1):
+        item = raw if isinstance(raw, dict) else {}
+        enabled = item.get("enabled")
+        out[f"timer_{n}_enabled"] = enabled if isinstance(enabled, bool) else None
+        out[f"timer_{n}_time"] = _clock(item.get("time"))
+        kind = item.get("type")
+        out[f"timer_{n}_days"] = (
+            _days(item.get("recurringOn")) if kind == TIMER_RECURRING else None
+        )
+        out[f"timer_{n}_one_off_day"] = (
+            _day(item.get("oneOffDay")) if kind == TIMER_ONE_OFF else None
+        )
+    return out
 
 
 def profile_values(profile: dict[str, Any]) -> dict[str, Any]:
@@ -625,31 +701,38 @@ def profile_values(profile: dict[str, Any]) -> dict[str, Any]:
         enabled = item.get("enabled")
         out[f"time_{n}_enabled"] = enabled if isinstance(enabled, bool) else None
         out[f"time_{n}"] = _window(f"{item.get('startTime')}-{item.get('endTime')}")
+    out.update(_timer_values(profile.get("timers")))
     return out
 
 
-def profile_setting(
-    vehicle: dict[str, Any], setting: str, value: Any, profile_id: int | None = None
-) -> Command:
-    """PUT /charging-profiles/{id}: the whole profile, one setting changed.
+def _apply_timer(body: dict[str, Any], setting: str, value: Any) -> None:
+    match = _TIMER_RE.match(setting)
+    assert match is not None  # noqa: S101 - guarded by is_profile_setting
+    index, kind = int(match.group(1)) - 1, match.group(2)
+    timers = body["timers"]
+    if (
+        not isinstance(timers, list)
+        or not 0 <= index < len(timers)
+        or not isinstance(timers[index], dict)
+    ):
+        raise CommandError("no_timer", timer=str(index + 1))
+    timer = timers[index]
+    if kind == "enabled":
+        timer["enabled"] = value
+    elif kind == "time":
+        timer["time"] = value
+    elif kind == "days":
+        timer["type"] = TIMER_RECURRING
+        timer["recurringOn"] = value
+        timer.pop("oneOffDay", None)
+    else:
+        timer["type"] = TIMER_ONE_OFF
+        timer["oneOffDay"] = value
+        timer.pop("recurringOn", None)
 
-    The vehicle applies the profile as a whole, so the body is the complete
-    profile from the last GET (id, name, settings, preferred charging times
-    and timers). Only ``setting`` changes. Without ``profile_id`` the profile
-    of the current vehicle position is changed.
-    """
-    if setting not in PROFILE_SETTINGS:
-        raise CommandError("invalid_value")
-    _require(vehicle, OP_PROFILE)
-    profile = (
-        current_profile(vehicle)
-        if profile_id is None
-        else profile_by_id(vehicle, profile_id)
-    )
-    value = normalize_profile_value(setting, value)
-    if value is None:
-        raise CommandError("invalid_value")
-    body = {name: copy.deepcopy(profile[name]) for name in PROFILE_FIELDS}
+
+def _apply(body: dict[str, Any], setting: str, value: Any) -> None:
+    """Write one normalized setting into a copied profile body."""
     settings = body["settings"]
     if setting == "max_current":
         settings["maxChargingCurrent"] = value
@@ -664,6 +747,8 @@ def profile_setting(
         settings["minBatteryStateOfCharge"] = minimum
     elif setting == "auto_unlock":
         settings["autoUnlockPlugWhenCharged"] = value
+    elif setting.startswith("timer_"):
+        _apply_timer(body, setting, value)
     else:
         index, is_enabled = _slot(setting)
         times = body["preferredChargingTimes"]
@@ -677,16 +762,81 @@ def profile_setting(
             times[index]["enabled"] = value
         else:
             times[index]["startTime"], times[index]["endTime"] = value.split("-")
+
+
+def _profile_body(
+    vehicle: dict[str, Any], profile_id: int | None, changes: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Copy the profile from the last GET and apply ``changes`` (normalized)."""
+    if not changes or not all(is_profile_setting(name) for name in changes):
+        raise CommandError("invalid_value")
+    _require(vehicle, OP_PROFILE)
+    profile = (
+        current_profile(vehicle)
+        if profile_id is None
+        else profile_by_id(vehicle, profile_id)
+    )
+    normalized: dict[str, Any] = {}
+    for setting, raw in changes.items():
+        value = normalize_profile_value(setting, raw)
+        if value is None:
+            raise CommandError("invalid_value")
+        normalized[setting] = value
+    body = {name: copy.deepcopy(profile[name]) for name in PROFILE_FIELDS}
+    for setting, value in normalized.items():
+        _apply(body, setting, value)
+    return body, normalized
+
+
+def profile_setting(
+    vehicle: dict[str, Any], setting: str, value: Any, profile_id: int | None = None
+) -> Command:
+    """PUT /charging-profiles/{id}: the whole profile, one setting changed.
+
+    The vehicle applies the profile as a whole, so the body is the complete
+    profile from the last GET (id, name, settings, preferred charging times
+    and timers). Only ``setting`` changes. Without ``profile_id`` the profile
+    of the current vehicle position is changed.
+    """
+    if setting not in PROFILE_SETTINGS:
+        raise CommandError("invalid_value")
+    body, normalized = _profile_body(vehicle, profile_id, {setting: value})
     return Command(
         f"profile_{setting}",
         CommandGroup.PROFILE,
         OP_PROFILE,
         "PUT",
-        f"/charging-profiles/{profile['id']}",
+        f"/charging-profiles/{body['id']}",
         body=body,
-        expected=value,
-        profile_id=profile["id"],
+        expected=normalized[setting],
+        profile_id=body["id"],
         setting=setting,
+    )
+
+
+def profile_update(
+    vehicle: dict[str, Any], changes: dict[str, Any], profile_id: int | None = None
+) -> Command:
+    """PUT /charging-profiles/{id} with several settings changed in one request.
+
+    ``changes`` maps profile settings (as in ``profile_values``) to new
+    values. The command waits for all of them (``expected`` is a dict).
+    """
+    body, normalized = _profile_body(vehicle, profile_id, changes)
+    if len(normalized) == 1:
+        ((setting, value),) = normalized.items()
+        if setting in PROFILE_SETTINGS:
+            return profile_setting(vehicle, setting, value, profile_id)
+    return Command(
+        "profile_update",
+        CommandGroup.PROFILE,
+        OP_PROFILE,
+        "PUT",
+        f"/charging-profiles/{body['id']}",
+        body=body,
+        expected=normalized,
+        profile_id=body["id"],
+        setting=MULTI_SETTING,
     )
 
 
@@ -863,10 +1013,12 @@ def _setting_value(pending: PendingCommand, vehicle: dict[str, Any]) -> Any:
         return charging_settings(vehicle).get("targetStateOfChargeInPercent")
     if pending.group is CommandGroup.CHARGING_CURRENT:
         return charging_settings(vehicle).get("maxChargeCurrentAc")
-    profiles = _section(vehicle, "chargingProfiles").get("profiles")
-    for profile in profiles if isinstance(profiles, list) else []:
-        if isinstance(profile, dict) and profile.get("id") == pending.profile_id:
-            return profile_values(profile).get(pending.setting or "")
+    for profile in profiles(vehicle):
+        if profile["id"] == pending.profile_id:
+            values = profile_values(profile)
+            if pending.setting == MULTI_SETTING and isinstance(pending.expected, dict):
+                return {name: values.get(name) for name in pending.expected}
+            return values.get(pending.setting or "")
     return None
 
 

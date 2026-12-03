@@ -4,8 +4,8 @@
 rules:
   # Bronze
   action-setup:
-    status: exempt
-    comment: No integration actions; commands are entities (button, switch, select, number).
+    status: done
+    comment: update_charging_profile is registered in async_setup (services.py).
   appropriate-polling: done
   brands:
     status: done
@@ -16,9 +16,7 @@ rules:
   dependency-transparency:
     status: exempt
     comment: No requirements yet; the client lives in api.py without Home Assistant imports.
-  docs-actions:
-    status: exempt
-    comment: No integration actions.
+  docs-actions: done
   docs-conditions:
     status: exempt
     comment: No conditions.

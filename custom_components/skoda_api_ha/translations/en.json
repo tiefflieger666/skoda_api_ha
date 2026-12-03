@@ -621,6 +621,21 @@
     },
     "climate_temperature_confirm_start": {
       "message": "The air conditioning is off. The API can only send a temperature by starting it: {temperature} °C starts the air conditioning now with one request from the API quota ({remaining} requests left until {reset}, {spare} of them free for commands). Set {temperature} °C again within {seconds} s to start it."
+    },
+    "command_no_timer": {
+      "message": "The charging profile has no timer {timer}."
+    },
+    "action_not_profile_entity": {
+      "message": "{entity_id} is not a charging profile control of the Škoda API integration."
+    },
+    "action_one_profile": {
+      "message": "Pick controls of exactly one charging profile of one vehicle."
+    },
+    "action_not_loaded": {
+      "message": "The Škoda API integration of this vehicle is not loaded."
+    },
+    "action_no_changes": {
+      "message": "Set at least one field to change."
     }
   },
   "issues": {
@@ -651,6 +666,38 @@
     "key_expired": {
       "title": "Škoda API key expired ({name})",
       "description": "The API key for {name} expired on {expires}. Create a new key in the MyŠkoda app (Profile → Smart home) and enter it in the reauthentication dialog or under Settings → Devices & services → Škoda API → ⋮ → Reconfigure. This message disappears once the new key is in use."
+    }
+  },
+  "services": {
+    "update_charging_profile": {
+      "name": "Update charging profile",
+      "description": "Changes several settings of one charging profile with one request to the Škoda API. Only the fields you set change; everything else stays as the vehicle reported it.",
+      "fields": {
+        "target_soc": {
+          "name": "Target charge",
+          "description": "Charge up to this level (50–100 %, steps of 10)."
+        },
+        "min_soc": {
+          "name": "Minimum charge",
+          "description": "Below this level the vehicle charges at once (0–50 %, steps of 10)."
+        },
+        "reduced_current": {
+          "name": "Reduced current",
+          "description": "On: reduced charging current, off: maximum."
+        },
+        "unlock_cable": {
+          "name": "Unlock cable when charged",
+          "description": "Unlock the charging cable when charging is complete."
+        },
+        "preferred_charging_times": {
+          "name": "Preferred charging times",
+          "description": "List of changes: number (1–4) and enabled, start, end (HH:MM). Start and end go together."
+        },
+        "timers": {
+          "name": "Departure timers",
+          "description": "List of changes: number and enabled, time (HH:MM), days (weekly) or one_off_day (once). Untested on a vehicle."
+        }
+      }
     }
   }
 }

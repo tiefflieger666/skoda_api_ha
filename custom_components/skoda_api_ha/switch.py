@@ -213,12 +213,10 @@ class SkodaProfileSwitch(SkodaControlEntity, SwitchEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """``pending``: on or off while a change of this setting waits."""
-        pending = self._pending_for_me(CommandGroup.PROFILE)
-        if pending is None:
+        expected = self._pending_for_me(CommandGroup.PROFILE)
+        if expected is None:
             return {"pending": None}
-        return {
-            "pending": "on" if pending.expected == self.entity_description.on else "off"
-        }
+        return {"pending": "on" if expected == self.entity_description.on else "off"}
 
     @property
     def is_on(self) -> bool | None:
