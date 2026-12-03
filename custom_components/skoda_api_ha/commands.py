@@ -18,6 +18,11 @@ Operation                  Method  Path below ``/api/v1/vehicles/{vin}``
 ``setChargingCurrent``     PUT     ``/charging/current`` (API 1.3.0)
 =========================  ======  =====================================
 
+Vehicles with an auxiliary heater also list ``startAuxiliaryHeating`` (POST
+``/auxiliary-heating/start``, needs the S-PIN since API 1.3.0) and
+``stopAuxiliaryHeating`` (POST ``/auxiliary-heating/stop``). Not tested on a
+real vehicle (the Elroq has no auxiliary heater).
+
 A builder checks everything that only depends on the last GET (operation
 listed, value allowed, profile complete) and returns the exact request. It
 never sends anything. ``evaluate`` decides on an accepted (202) command from
@@ -48,6 +53,7 @@ class CommandGroup(StrEnum):
     # Vehicle charging current (``setChargingCurrent``, API 1.3.0), not the
     # current of a location profile.
     CHARGING_CURRENT = "charging_current"
+    AUX_HEATING = "aux_heating"
     # Charging current and all other profile settings: one PUT of the whole
     # location profile.
     PROFILE = "profile"
@@ -68,6 +74,8 @@ OP_CHARGE_MODE = "setChargeMode"
 OP_CHARGING_LIMIT = "setChargingLimit"
 OP_PROFILE = "updateChargingProfile"
 OP_CHARGING_CURRENT = "setChargingCurrent"
+OP_START_AUX_HEATING = "startAuxiliaryHeating"
+OP_STOP_AUX_HEATING = "stopAuxiliaryHeating"
 # ``vehicleDependentParameters`` of ``setChargingCurrent``: the one body field
 # the vehicle accepts. MAXIMUM/REDUCED (Elroq) or a limit in amperes.
 PARAM_CHARGING_CURRENT = "chargingCurrent"
@@ -110,6 +118,9 @@ CLIMATE_ACTIVE_STATES = frozenset(
     {"COOLING", "HEATING", "HEATING_AUXILIARY", "VENTILATION"}
 )
 CLIMATE_OFF_STATES = frozenset({"OFF", "COMPLETED"})
+# auxiliaryHeating.state (Swagger 1.3.0); UNKNOWN and UNSUPPORTED decide nothing.
+AUX_ACTIVE_STATES = frozenset({"PREHEATING", "HEATING_AUXILIARY", "VENTILATION"})
+AUX_OFF_STATES = frozenset({"OFF"})
 
 # A command without a deciding GET is given up after this long (at
 # least two regular intervals plus a margin).
@@ -244,6 +255,12 @@ def climate_state(vehicle: dict[str, Any]) -> str | None:
     return state.strip().upper() if isinstance(state, str) and state.strip() else None
 
 
+def aux_heating_state(vehicle: dict[str, Any]) -> str | None:
+    """``auxiliaryHeating.state`` in upper case, or None."""
+    state = _section(vehicle, "auxiliaryHeating").get("state")
+    return state.strip().upper() if isinstance(state, str) and state.strip() else None
+
+
 def captured_at(vehicle: dict[str, Any], section: str) -> datetime | None:
     """``<section>.carCapturedTimestamp`` (aware), or None."""
     value = _section(vehicle, section).get("carCapturedTimestamp")
@@ -372,7 +389,7 @@ def climate_start(vehicle: dict[str, Any], temperature: float | None = None) -> 
 KEY_CLIMATE_TEMPERATURE = "climate_temperature"
 # Stopping undoes a start: it may follow a pending START at once (otherwise a
 # START pressed by mistake could not be stopped until the next GET).
-STOP_KEYS = frozenset({"charging_stop", "climate_stop"})
+STOP_KEYS = frozenset({"charging_stop", "climate_stop", "aux_heating_stop"})
 
 
 def climate_temperature(vehicle: dict[str, Any], temperature: float) -> Command:
@@ -399,6 +416,39 @@ def climate_stop(vehicle: dict[str, Any]) -> Command:
         OP_STOP_CLIMATE,
         "POST",
         "/air-conditioning/stop",
+        expected=False,
+    )
+
+
+def aux_heating_start(vehicle: dict[str, Any]) -> Command:
+    """POST /auxiliary-heating/start with the vehicle's own settings.
+
+    ``targetTemperature`` and ``startMode`` are vehicle-dependent (sending an
+    unlisted one is rejected with 422) and ``durationInSeconds`` has no
+    documented range, so all three are left out: the vehicle uses what is
+    set in it. The S-PIN is added right before sending (``with_spin``).
+    """
+    _require(vehicle, OP_START_AUX_HEATING)
+    return Command(
+        "aux_heating_start",
+        CommandGroup.AUX_HEATING,
+        OP_START_AUX_HEATING,
+        "POST",
+        "/auxiliary-heating/start",
+        body={},
+        expected=True,
+    )
+
+
+def aux_heating_stop(vehicle: dict[str, Any]) -> Command:
+    """POST /auxiliary-heating/stop (no body, no S-PIN)."""
+    _require(vehicle, OP_STOP_AUX_HEATING)
+    return Command(
+        "aux_heating_stop",
+        CommandGroup.AUX_HEATING,
+        OP_STOP_AUX_HEATING,
+        "POST",
+        "/auxiliary-heating/stop",
         expected=False,
     )
 
@@ -764,6 +814,19 @@ def _evaluate_climate(pending: PendingCommand, vehicle: dict[str, Any]) -> Verdi
     )
 
 
+def _evaluate_aux_heating(pending: PendingCommand, vehicle: dict[str, Any]) -> Verdict:
+    state = aux_heating_state(vehicle)
+    if state in AUX_ACTIVE_STATES:
+        verdict = Verdict.CONFIRMED if pending.expected else Verdict.NOT_CONFIRMED
+    elif state in AUX_OFF_STATES:
+        verdict = Verdict.NOT_CONFIRMED if pending.expected else Verdict.CONFIRMED
+    else:
+        return Verdict.PENDING
+    return _decide(
+        verdict, fresh=_fresh(vehicle, "auxiliaryHeating", pending.accepted_at)
+    )
+
+
 def _setting_value(pending: PendingCommand, vehicle: dict[str, Any]) -> Any:
     if pending.group is CommandGroup.CHARGE_MODE:
         return charging_settings(vehicle).get("preferredChargeMode")
@@ -798,6 +861,8 @@ def evaluate(
         verdict = _evaluate_charging(pending, vehicle)
     elif pending.group is CommandGroup.CLIMATE:
         verdict = _evaluate_climate(pending, vehicle)
+    elif pending.group is CommandGroup.AUX_HEATING:
+        verdict = _evaluate_aux_heating(pending, vehicle)
     else:
         section = (
             "chargingProfiles" if pending.group is CommandGroup.PROFILE else "charging"

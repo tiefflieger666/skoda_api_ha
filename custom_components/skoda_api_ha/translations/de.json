@@ -289,6 +289,26 @@
           "uncertain": "Unsicher",
           "cleared": "Gelöscht"
         }
+      },
+      "aux_heating_state": {
+        "name": "Standheizung Status",
+        "state": {
+          "off": "Aus",
+          "preheating": "Vorheizen",
+          "heating_auxiliary": "Standheizung",
+          "ventilation": "Lüftung"
+        }
+      },
+      "last_command_aux_heating": {
+        "name": "Letzter Standheizungsbefehl",
+        "state": {
+          "accepted": "Angenommen",
+          "confirmed": "Bestätigt",
+          "not_confirmed": "Nicht bestätigt",
+          "rejected": "Abgelehnt",
+          "uncertain": "Unsicher",
+          "cleared": "Gelöscht"
+        }
       }
     },
     "binary_sensor": {
@@ -420,6 +440,9 @@
       },
       "charging": {
         "name": "Laden"
+      },
+      "aux_heating": {
+        "name": "Standheizung"
       }
     },
     "time": {
@@ -523,6 +546,9 @@
     },
     "command_rejected": {
       "message": "Die Škoda API hat den Befehl abgelehnt ({error})."
+    },
+    "command_rejected_spin": {
+      "message": "Die Škoda API hat den Befehl abgelehnt ({error}). Der Befehl enthielt die S-PIN: Prüfen Sie sie in der MyŠkoda-App, bevor Sie es erneut versuchen, da mehrere Fehlversuche sie sperren können."
     },
     "command_refresh_reserve": {
       "message": "Nicht aktualisiert: Die nächste reguläre Aktualisierung ist noch nicht fällig, und eine zusätzliche Anfrage würde die letzte Anfrage in Reserve verbrauchen. Die Daten werden mit der nächsten regulären Aktualisierung erneuert."

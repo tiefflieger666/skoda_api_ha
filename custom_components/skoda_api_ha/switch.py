@@ -77,6 +77,14 @@ CHARGING_CURRENT_SWITCH = SkodaControlDescription(
     group=CommandGroup.CHARGING_CURRENT,
 )
 
+AUX_HEATING_SWITCH = SkodaControlDescription(
+    key="aux_heating",
+    translation_key="aux_heating",
+    section="auxiliaryHeating",
+    operation=commands.OP_START_AUX_HEATING,
+    group=CommandGroup.AUX_HEATING,
+)
+
 SWITCHES: tuple[SkodaSwitchDescription, ...] = (
     _description("reduced_current", "max_current", on="REDUCED", off="MAXIMUM"),
     _description("auto_unlock_plug", "auto_unlock", on="PERMANENT", off="OFF"),
@@ -98,6 +106,10 @@ async def async_setup_entry(
     entities.extend(
         SkodaChargingSwitch(coordinator, description)
         for description in supported_controls(coordinator, (CHARGING_SWITCH,))
+    )
+    entities.extend(
+        SkodaAuxHeatingSwitch(coordinator, description)
+        for description in supported_controls(coordinator, (AUX_HEATING_SWITCH,))
     )
     if _reduced_current_supported(coordinator):
         entities.extend(
@@ -285,3 +297,53 @@ class SkodaChargingCurrentSwitch(SkodaControlEntity, SwitchEntity):
     async def async_turn_off(self, **_kwargs: Any) -> None:
         """Charge with maximum current."""
         await self.async_send(lambda v: commands.charging_current(v, "MAXIMUM"))
+
+
+class SkodaAuxHeatingSwitch(SkodaControlEntity, SwitchEntity):
+    """Auxiliary heating on or off (START with the S-PIN, or STOP).
+
+    Only for vehicles that report ``auxiliaryHeating`` and list
+    ``startAuxiliaryHeating``. START uses the vehicle's own temperature,
+    mode and duration. While a command waits the switch shows the requested
+    state with an hourglass; a GET then decides. Not tested on a real
+    vehicle.
+    """
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """``pending`` plus the vehicle's settings of the last GET."""
+        section = (self.vehicle or {}).get("auxiliaryHeating")
+        section = section if isinstance(section, dict) else {}
+        temperature = section.get("targetTemperature")
+        pending = self.coordinator.pending_command(CommandGroup.AUX_HEATING)
+        return {
+            "pending": None
+            if pending is None
+            else ("on" if pending.expected else "off"),
+            "start_mode": section.get("startMode"),
+            "duration_s": section.get("durationInSeconds"),
+            "target_temperature": temperature.get("value")
+            if isinstance(temperature, dict)
+            else None,
+        }
+
+    @property
+    def is_on(self) -> bool | None:
+        """Requested state while a command waits, else the state of the GET."""
+        pending = self.coordinator.pending_command(CommandGroup.AUX_HEATING)
+        if pending is not None:
+            return bool(pending.expected)
+        state = commands.aux_heating_state(self.vehicle or {})
+        if state in commands.AUX_ACTIVE_STATES:
+            return True
+        if state in commands.AUX_OFF_STATES:
+            return False
+        return None
+
+    async def async_turn_on(self, **_kwargs: Any) -> None:
+        """Start the auxiliary heating (needs the S-PIN)."""
+        await self.async_send(commands.aux_heating_start)
+
+    async def async_turn_off(self, **_kwargs: Any) -> None:
+        """Stop the auxiliary heating."""
+        await self.async_send(commands.aux_heating_stop)

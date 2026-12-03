@@ -68,6 +68,9 @@ CLIMATE_STATES = [
     "completed",
 ]
 
+# AuxiliaryHeating.state without UNKNOWN and UNSUPPORTED (shown as unknown).
+AUX_HEATING_STATES = ["off", "preheating", "heating_auxiliary", "ventilation"]
+
 type StateValue = str | int | float | datetime | None
 
 
@@ -230,6 +233,14 @@ SENSORS: tuple[SkodaSensorEntityDescription, ...] = (
         value_fn=lambda v: enum(v, ("airConditioning", "state"), CLIMATE_STATES),
     ),
     SkodaSensorEntityDescription(
+        key="aux_heating_state",
+        translation_key="aux_heating_state",
+        section="auxiliaryHeating",
+        device_class=SensorDeviceClass.ENUM,
+        options=AUX_HEATING_STATES,
+        value_fn=lambda v: enum(v, ("auxiliaryHeating", "state"), AUX_HEATING_STATES),
+    ),
+    SkodaSensorEntityDescription(
         key="climate_target_reached_at",
         translation_key="climate_target_reached_at",
         section="airConditioning",
@@ -360,6 +371,7 @@ LAST_COMMAND_KEYS = {
     CommandGroup.CHARGE_MODE: "charge_mode",
     CommandGroup.CHARGING_LIMIT: "charge_limit",
     CommandGroup.CHARGING_CURRENT: "charging_current",
+    CommandGroup.AUX_HEATING: "aux_heating",
     CommandGroup.PROFILE: "profile",
 }
 

@@ -22,7 +22,7 @@ Custom integration for [Home Assistant](https://www.home-assistant.io/) based on
 
 ## Features
 - **Vehicle data:** battery, range, odometer, charging (state, power, rate, time, limit, profile), climate, doors, windows, locks, lights, parking position (map) and a picture of the vehicle. See [Entities](#entities).
-- **Controls:** start and stop charging, air conditioning with target temperature, charge mode, charge limit, reduced or maximum charging current and the charging profile of the current location (reduced current, target and minimum charge, cable unlock, preferred charging times). Only the operations your vehicle supports are created.
+- **Controls:** start and stop charging, air conditioning with target temperature, auxiliary heating (with the S-PIN, untested), charge mode, charge limit, reduced or maximum charging current and the charging profile of the current location (reduced current, target and minimum charge, cable unlock, preferred charging times). Only the operations your vehicle supports are created.
 - **Quota aware:** the API allows 20 requests per hour per vehicle. The integration plans every request from the quota headers, keeps a reserve for commands and always leaves one request unused, except for stopping charging (see [API quota and polling](#api-quota-and-polling)). A restart of Home Assistant uses no request.
 - **Reliable commands:** each command is sent exactly once and shown as *pending* (hourglass icon) until a later update confirms it. Start and stop of charging can also be confirmed by your own charger power sensor, without any extra request.
 - **Key management:** reauthentication, key change before expiry without an extra request, a sensor with the expiry date of the key and a repair warning 7 days before the key expires.
@@ -85,13 +85,13 @@ Checking the key uses one request from the hourly API quota of the vehicle.
 ### S-PIN
 The **S-PIN** is the 4-digit security PIN (digits 0–9) of your MyŠkoda account. You set it in the **MyŠkoda app** on your phone, which asks for it before sensitive functions such as locking. It is not the API key and not the PIN of the car.
 
-Since API version 1.3.0, the Škoda API marks each operation of your vehicle with `requiresSpin`. Such a command must carry the S-PIN. **Today only starting the auxiliary heating needs it** (`startAuxiliaryHeating`, vehicles with auxiliary heating); charging, charging current, air conditioning, charge mode, charge limit and the charging profile do not. Škoda may protect more operations later. This integration has no auxiliary heating control yet; the setting is ready for it and for any operation Škoda protects later.
+Since API version 1.3.0, the Škoda API marks each operation of your vehicle with `requiresSpin`. Such a command must carry the S-PIN. **Today only starting the auxiliary heating needs it** (`startAuxiliaryHeating`, vehicles with auxiliary heating); charging, charging current, air conditioning, charge mode, charge limit and the charging profile do not. Škoda may protect more operations later; the integration then sends the S-PIN with them too. The **Auxiliary heating** switch (vehicles with an auxiliary heater only) uses it to start the heater; stopping needs no S-PIN.
 
 - **Where:** enter it as **S-PIN (optional)** when adding the vehicle, or later under Settings → Devices & services → Škoda API → **Configure**. To remove it, clear the field and save. Changing it uses no API request and is not checked against the API; a wrong S-PIN shows up only when a protected command is rejected.
 - **When it is sent:** only with commands whose operation the last update marks with `requiresSpin`, and only inside that request (HTTPS). Other commands never carry it.
 - **Without an S-PIN** a protected command is not sent; Home Assistant shows *This command needs the S-PIN*.
 - **How it is stored:** like the API key, in the configuration of the integration in Home Assistant (`.storage`, not encrypted, as for every Home Assistant integration). It is never written to the log, to the pending command state or to the diagnostics download. Protect your Home Assistant backups like any other secrets.
-- **Wrong S-PIN:** the MyŠkoda app may block the S-PIN after several wrong attempts. If a protected command is rejected, check the S-PIN in the app before you try again.
+- **Wrong S-PIN:** the API does not document an error for a wrong S-PIN. When a command that carried the S-PIN is rejected, the message asks you to check it. The MyŠkoda app may block the S-PIN after several wrong attempts, so check it in the app before you try again.
 
 ### Best practice: charging at home
 The integration does not copy your charger power sensor into the Škoda device: it is your wallbox's entity, and a copy would only duplicate it. For automations (for example a charging log) create your own binary sensor with the built-in **Threshold** helper instead:
@@ -152,6 +152,7 @@ Entities are created only for the parts of the API answer the vehicle supports. 
 | Battery care limit | `battery_care_limit` | `charging.settings.batteryCareModeTargetValueInPercent` | % |
 | Maximum charging current | `max_charge_current` | `charging.settings.maxChargeCurrentAcAmpere` | A |
 | Climate state | `climate_state` | `airConditioning.state` | Off, Cooling, Heating, Auxiliary heating, Ventilation, Completed |
+| Auxiliary heating state | `aux_heating_state` | `auxiliaryHeating.state` | Off, Preheating, Auxiliary heating, Ventilation; only for vehicles with an auxiliary heater |
 | Climate target reached at | `climate_target_reached_at` | `airConditioning.estimatedReachOfTargetTemperatureAt` | timestamp |
 | Charging profile | `charging_profile` | `chargingProfiles.currentVehiclePositionProfile.name` | profile at the current location |
 | Next charging time | `next_charging_time` | `chargingProfiles.currentVehiclePositionProfile.nextChargingTime` | HH:mm, vehicle time |
@@ -201,6 +202,7 @@ Entities are created only for the parts of the API answer the vehicle supports. 
 | Start charging, Stop charging | `start_charging`, `stop_charging` | `startCharging`, `stopCharging` | **disabled by default**, see below; buttons: *Start* only with the cable plugged in and not charging, *Stop* only while charging (or while a charging command waits) |
 | Refresh | `refresh` | one `GET` | see below |
 | Climate | `climate` | `startAirConditioning`, `stopAirConditioning` | off or heat/cool, 15.5–30 °C in steps of 0.5 |
+| Auxiliary heating | `aux_heating` | `startAuxiliaryHeating`, `stopAuxiliaryHeating` | only for vehicles with an auxiliary heater. On = start with the vehicle's own temperature, mode and duration (attributes `target_temperature`, `start_mode`, `duration_s`); **start needs the [S-PIN](#s-pin)**. Off = stop. **Untested** (no test vehicle with an auxiliary heater) |
 | Charge mode | `charge_mode` | `setChargeMode` | only the modes the vehicle offers |
 | Charge limit | `charge_limit` | `setChargingLimit` | 50–100 % in steps of 10 |
 | Profile target charge, Profile minimum charge | `profile_target_soc`, `profile_min_soc` | `updateChargingProfile` | 50–100 % and 0–50 %, steps of 10 |
@@ -240,7 +242,7 @@ A control is greyed out (*unavailable*) when it cannot be used. The values are t
 | **Clear pending commands**, **API access** | Always. |
 
 Some limits make a control refuse a command with a message instead of greying it out:
-- **One command per group** while the previous one waits (hourglass): charging, air conditioning, charge mode, charge limit, charging current, charging profile. Only *stop* may follow a pending *start*.
+- **One command per group** while the previous one waits (hourglass): charging, air conditioning, auxiliary heating, charge mode, charge limit, charging current, charging profile. Only *stop* may follow a pending *start*.
 - **Quota:** not enough requests left until the reset (golden reserve), or the API asks to wait (HTTP 429).
 - **Repetition:** the same command within 25 seconds.
 
@@ -260,7 +262,7 @@ Sensors of the category *Diagnostic*. They stay available when the API fails (th
 | API errors | `api_errors` | parts of the answer the API reported as unavailable; attribute `types` |
 | API key expires | `api_key_expires` | `X-API-Key-Expires-At` |
 | API key change | `api_key_change` | *None* or *New key waiting* (reconfigure until the next regular update) |
-| Last … command (6×) | `last_command_charging`, `last_command_climate`, `last_command_charge_mode`, `last_command_charge_limit`, `last_command_charging_current`, `last_command_profile` | Accepted, Confirmed, Not confirmed, Rejected, Uncertain; attributes `command`, `at`, `detail` |
+| Last … command (7×) | `last_command_charging`, `last_command_climate`, `last_command_aux_heating`, `last_command_charge_mode`, `last_command_charge_limit`, `last_command_charging_current`, `last_command_profile` | Accepted, Confirmed, Not confirmed, Rejected, Uncertain; attributes `command`, `at`, `detail` |
 
 **Download diagnostics** (Settings → Devices & services → Škoda API → ⋮ → Download diagnostics) contains the options, the quota plan, the command state, the operations of the vehicle (with their vehicle-dependent parameters and whether they need the S-PIN) and the last API answer. The API key, the new key, the S-PIN, the VIN, the license plate, the vehicle name, the GPS position, the address, the render URL and the charger sensor are removed.
 
@@ -304,6 +306,7 @@ Commands are sent from the control entities below. The rules for all of them:
 |---|---|---|
 | Start / stop charging | `startCharging`, `stopCharging` | `POST /charging/start`, `/charging/stop` |
 | Start / stop air conditioning | `startAirConditioning`, `stopAirConditioning` | `POST /air-conditioning/start`, `/air-conditioning/stop` |
+| Start / stop auxiliary heating | `startAuxiliaryHeating`, `stopAuxiliaryHeating` | `POST /auxiliary-heating/start` with `{"spin": "…"}` when the API asks for it, `/auxiliary-heating/stop` |
 | Charge mode | `setChargeMode` | `PUT /charging/mode` (only modes the vehicle lists) |
 | Charge limit | `setChargingLimit` | `PUT /charging/limit` (50–100 % in steps of 10) |
 | Charging current of the vehicle | `setChargingCurrent` | `PUT /charging/current` with `chargingCurrent` `MAXIMUM` or `REDUCED` (the field the vehicle lists in `vehicleDependentParameters`) |
@@ -313,7 +316,7 @@ Commands are sent from the control entities below. The rules for all of them:
 - **Exactly one request** per command, never repeated automatically. HTTP 202 means *accepted*, not *executed*: the command is **pending** until an update shows the result (*confirmed*), or shows the opposite or nothing after 30 minutes (*not confirmed*; with fewer updates per hour: two intervals plus 2 minutes). Charging and air conditioning are decided only by data the car captured after the command.
 - The same command is sent at most once every 25 seconds, and only one command at a time.
 - **No command hangs in pending:** the requested state in any update confirms a command (also data from before the command: then the vehicle was there already, for example *stop* while not charging); the opposite state decides *not confirmed* as soon as the car reports data captured after the command; charging with the cable unplugged confirms a stop and rejects a start; after 30 minutes (or two intervals plus 2 minutes) without a decision the command is *not confirmed*. The **Clear pending commands** button (no request) forgets all pending commands at once; the next update shows the real state.
-- **One command per group until it is confirmed:** while a command waits for confirmation (hourglass), no new command of the same group (charging, air conditioning, charge mode, charge limit, charging current, charging profile) is sent. **Exception:** a stop may follow a pending start (or a pending temperature change) at once, so a start sent by mistake can be stopped.
+- **One command per group until it is confirmed:** while a command waits for confirmation (hourglass), no new command of the same group (charging, air conditioning, auxiliary heating, charge mode, charge limit, charging current, charging profile) is sent. **Exception:** a stop may follow a pending start (or a pending temperature change) at once, so a start sent by mistake can be stopped.
 - Settings changes (mode, limit, profile) are built from the last update. They need an update that is recent (15 minutes, or one interval plus 5 minutes) and newer than the previous accepted change of the same setting group, so an old answer never undoes a newer change.
 - **Golden reserve:** a command is sent only if enough requests remain afterwards for every regular update until the quota resets plus one. The refusal names the requests left and the reset time. **Exception: stop charging** may use that last request; the regular updates until the reset stay covered.
 - No clear answer (network error, timeout, HTTP 5xx): the command may have been executed, so it is not repeated. The next update shows the result.
