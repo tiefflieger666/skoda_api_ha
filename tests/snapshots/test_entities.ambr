@@ -556,6 +556,59 @@
     'state': 'off',
   })
 # ---
+# name: test_entities_snapshot[binary_sensor][binary_sensor.fiction_car_parked_not_secured-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': None,
+    'config_entry_id': <ANY>,
+    'config_subentry_id': <ANY>,
+    'device_class': None,
+    'device_id': <ANY>,
+    'disabled_by': None,
+    'domain': 'binary_sensor',
+    'entity_category': None,
+    'entity_id': 'binary_sensor.fiction_car_parked_not_secured',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'Parked, not secured',
+    'options': dict({
+    }),
+    'original_device_class': <BinarySensorDeviceClass.SAFETY: 'safety'>,
+    'original_icon': None,
+    'original_name': 'Parked, not secured',
+    'platform': 'skoda_api_ha',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'parked_unsecured',
+    'unique_id': 'TMBTEST0000000001_parked_unsecured',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities_snapshot[binary_sensor][binary_sensor.fiction_car_parked_not_secured-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'safety',
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'FICTION CAR Parked, not secured',
+      'reasons': list([
+      ]),
+    }),
+    'context': <ANY>,
+    'entity_id': 'binary_sensor.fiction_car_parked_not_secured',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': 'off',
+  })
+# ---
 # name: test_entities_snapshot[binary_sensor][binary_sensor.fiction_car_sunroof-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([

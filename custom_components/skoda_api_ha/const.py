@@ -69,3 +69,15 @@ DATA_LICENSE_PLATE: Final = "license_plate"
 
 MANUFACTURER: Final = "Škoda"
 DEFAULT_DEVICE_NAME: Final = "Škoda"
+
+# Parking alert (options, section "parking_alert"). Off while no notify
+# target is chosen. It reads the regular GETs only (0 extra requests).
+CONF_ALERT_TARGETS: Final = "alert_targets"
+CONF_ALERT_DELAY: Final = "alert_delay"
+CONF_ALERT_WINDOWS: Final = "alert_windows"
+CONF_ALERT_CRITICAL: Final = "alert_critical"
+CONF_ALERT_SAFE_ZONES: Final = "alert_safe_zones"
+DEFAULT_ALERT_DELAY: Final = 5
+MAX_ALERT_DELAY: Final = 60
+DEFAULT_ALERT_WINDOWS: Final = True
+DEFAULT_ALERT_CRITICAL: Final = True

@@ -75,6 +75,26 @@
           "charger_quiet_w": "Only with a charger power sensor. Stop of charging is confirmed when the power stays at or below this value for 20 seconds. Default 10 W. Choose a value above your charger's standby power. Must be lower than the charging threshold.",
           "key_expiry_warning": "Show a repair message (Settings → System → Repairs) from 7 days before the API key expires. It is checked on every start and disappears by itself once a new key is in use.",
           "spin": "Only needed for commands that the Škoda API protects with the S-PIN (currently auxiliary heating). The 4-digit S-PIN you set in the MyŠkoda app. Clear the field to remove it."
+        },
+        "sections": {
+          "parking_alert": {
+            "name": "Parking alert",
+            "description": "A notification when the vehicle is parked but not locked or with open windows. Uses no requests: it reads the regular updates. Off while no recipient is chosen.",
+            "data": {
+              "alert_targets": "Notify",
+              "alert_delay": "Delay after parking (minutes)",
+              "alert_windows": "Check windows",
+              "alert_critical": "Critical notification",
+              "alert_safe_zones": "Safe zones"
+            },
+            "data_description": {
+              "alert_targets": "Notify actions that get the alert, for example notify.mobile_app_my_phone. Empty: no alert.",
+              "alert_delay": "How long the vehicle may stay unsecured before the alert (0–60, default 5). The state is known only at each update, so the alert can come up to one update interval later.",
+              "alert_windows": "Open windows (and sunroof) also count. Turn off for vehicles without electric windows.",
+              "alert_critical": "For the Companion app (notify.mobile_app_*): a critical alert that also sounds in silent mode and Focus (iOS) or uses the alarm stream (Android). Off: a normal notification. Never critical when only the lock status is unknown.",
+              "alert_safe_zones": "In these zones (for example a garage or a car wash) the alert is a normal notification, never critical."
+            }
+          }
         }
       }
     },
@@ -362,6 +382,9 @@
       },
       "climate_without_external_power": {
         "name": "Climate without external power"
+      },
+      "parked_unsecured": {
+        "name": "Parked, not secured"
       }
     },
     "device_tracker": {
@@ -636,6 +659,45 @@
     },
     "action_no_changes": {
       "message": "Set at least one field to change."
+    },
+    "parking_title": {
+      "message": "{name}: parked, not secured"
+    },
+    "parking_message": {
+      "message": "{name} is parked {place}: {reasons}. Last report from the vehicle at {time}."
+    },
+    "parking_message_unknown": {
+      "message": "{name} is parked {place}. The lock status is unknown (last report from the vehicle at {time})."
+    },
+    "parking_place_zone": {
+      "message": "in {zone}"
+    },
+    "parking_place_address": {
+      "message": "at {address}"
+    },
+    "parking_place_zone_address": {
+      "message": "in {zone} ({address})"
+    },
+    "parking_reason_unlocked": {
+      "message": "not locked"
+    },
+    "parking_reason_doors_open": {
+      "message": "a door is open"
+    },
+    "parking_reason_trunk_open": {
+      "message": "the boot is open"
+    },
+    "parking_reason_bonnet_open": {
+      "message": "the bonnet is open"
+    },
+    "parking_reason_windows_open": {
+      "message": "windows are open"
+    },
+    "parking_reason_sunroof_open": {
+      "message": "the sunroof is open"
+    },
+    "parking_reason_lock_unknown": {
+      "message": "lock status unknown"
     }
   },
   "issues": {

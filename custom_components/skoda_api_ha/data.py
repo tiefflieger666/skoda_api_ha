@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 if TYPE_CHECKING:
     from .api import SkodaApiClient
     from .coordinator import SkodaDataUpdateCoordinator
+    from .parking_alert import ParkingAlert
 
 
 type SkodaConfigEntry = ConfigEntry[SkodaRuntimeData]
@@ -21,3 +22,5 @@ class SkodaRuntimeData:
 
     client: SkodaApiClient
     coordinator: SkodaDataUpdateCoordinator
+    # Set right after the platforms are set up.
+    parking: ParkingAlert | None = None

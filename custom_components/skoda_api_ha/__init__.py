@@ -10,6 +10,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 
 from .api import SkodaApiClient
 from .const import (
@@ -27,6 +28,7 @@ from .coordinator import (
 )
 from .data import SkodaConfigEntry, SkodaRuntimeData
 from .naming import device_name
+from .parking_alert import ParkingAlert, parking_storage_key
 from .profiles import async_setup_profile_cleanup
 from .services import async_setup_services
 from .store import SkodaStore
@@ -74,6 +76,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SkodaConfigEntry) -> boo
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_setup_profile_cleanup(hass, entry)
+    entry.runtime_data.parking = ParkingAlert(hass, entry, coordinator)
+    await entry.runtime_data.parking.async_start()
     return True
 
 
@@ -88,6 +92,8 @@ async def _async_entry_updated(hass: HomeAssistant, entry: SkodaConfigEntry) -> 
         hass.config_entries.async_schedule_reload(entry.entry_id)
         return
     await entry.runtime_data.coordinator.async_options_updated()
+    if entry.runtime_data.parking is not None:
+        entry.runtime_data.parking.async_options_updated()
     _async_apply_names(hass, entry)
 
 
@@ -120,5 +126,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: SkodaConfigEntry) -> bo
 async def async_remove_entry(hass: HomeAssistant, entry: SkodaConfigEntry) -> None:
     """Delete the stored state when the entry is removed."""
     await SkodaStore(hass, entry.entry_id).async_remove()
+    await Store(hass, 1, parking_storage_key(entry.entry_id)).async_remove()
     ir.async_delete_issue(hass, DOMAIN, ISSUE_NO_COMMAND_QUOTA)
     ir.async_delete_issue(hass, DOMAIN, key_expiry_issue_id(entry.entry_id))
