@@ -45,6 +45,7 @@ from .api import (
     SkodaResponseError,
     VehicleResponse,
 )
+from .commands import valid_spin
 from .const import (
     CONF_API_ENABLED,
     CONF_API_KEY_CANDIDATE,
@@ -55,6 +56,7 @@ from .const import (
     CONF_DEVICE_NAME_SOURCE,
     CONF_KEY_EXPIRY_WARNING,
     CONF_POLLS_PER_HOUR,
+    CONF_SPIN,
     CONF_VIN,
     DEFAULT_API_ENABLED,
     DEFAULT_CHARGER_ACTIVE_W,
@@ -84,6 +86,7 @@ if TYPE_CHECKING:
 VIN_RE = re.compile(r"^[A-HJ-NPR-Z0-9]{17}$")
 
 API_KEY_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+SPIN_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 NAME_SOURCE_SELECTOR = SelectSelector(
     SelectSelectorConfig(
         options=list(NAME_SOURCES),
@@ -115,6 +118,24 @@ def _power_entity_field(current: str | None) -> vol.Optional:
     return vol.Optional(
         CONF_CHARGER_POWER_ENTITY, description={"suggested_value": current}
     )
+
+
+def _spin_field(current: str | None) -> vol.Optional:
+    """Return the optional S-PIN field (may stay empty)."""
+    return vol.Optional(CONF_SPIN, description={"suggested_value": current})
+
+
+def _read_spin(user_input: dict[str, Any], errors: dict[str, str]) -> str | None:
+    """Take the S-PIN out of the form input; ``None`` when left empty.
+
+    Sets ``errors`` when it is not exactly four digits.
+    """
+    spin = str(user_input.pop(CONF_SPIN, None) or "").strip()
+    if not spin:
+        return None
+    if not valid_spin(spin):
+        errors[CONF_SPIN] = "invalid_spin"
+    return spin
 
 
 def _normalize_vin(value: str) -> str:
@@ -188,9 +209,10 @@ class SkodaConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             vin = _normalize_vin(user_input[CONF_VIN])
             source = user_input[CONF_DEVICE_NAME_SOURCE]
+            spin = _read_spin(dict(user_input), errors)
             if not VIN_RE.match(vin):
                 errors[CONF_VIN] = "invalid_vin"
-            else:
+            elif not errors:
                 await self.async_set_unique_id(vin)
                 self._abort_if_unique_id_configured()
                 response = await self._async_validate(
@@ -204,9 +226,12 @@ class SkodaConfigFlow(ConfigFlow, domain=DOMAIN):
                     }
                     if power_entity := user_input.get(CONF_CHARGER_POWER_ENTITY):
                         options[CONF_CHARGER_POWER_ENTITY] = power_entity
+                    data = {CONF_API_KEY: user_input[CONF_API_KEY], CONF_VIN: vin}
+                    if spin:
+                        data[CONF_SPIN] = spin
                     return self.async_create_entry(
                         title=device_name(source, response, vin),
-                        data={CONF_API_KEY: user_input[CONF_API_KEY], CONF_VIN: vin},
+                        data=data,
                         options=options,
                     )
 
@@ -219,6 +244,7 @@ class SkodaConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_DEVICE_NAME_SOURCE,
                     default=defaults.get(CONF_DEVICE_NAME_SOURCE, DEFAULT_NAME_SOURCE),
                 ): NAME_SOURCE_SELECTOR,
+                _spin_field(defaults.get(CONF_SPIN)): SPIN_SELECTOR,
                 _power_entity_field(
                     defaults.get(CONF_CHARGER_POWER_ENTITY)
                 ): POWER_ENTITY_SELECTOR,
@@ -301,13 +327,22 @@ class SkodaOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Show and save the options."""
         errors: dict[str, str] = {}
+        entry = self.config_entry
+        spin = entry.data.get(CONF_SPIN)
         if user_input is not None:
+            spin = _read_spin(user_input, errors)
             user_input[CONF_POLLS_PER_HOUR] = int(user_input[CONF_POLLS_PER_HOUR])
             user_input[CONF_CHARGER_ACTIVE_W] = int(user_input[CONF_CHARGER_ACTIVE_W])
             user_input[CONF_CHARGER_QUIET_W] = int(user_input[CONF_CHARGER_QUIET_W])
             if user_input[CONF_CHARGER_QUIET_W] >= user_input[CONF_CHARGER_ACTIVE_W]:
                 errors[CONF_CHARGER_QUIET_W] = "charger_thresholds"
-            else:
+            if not errors:
+                # The S-PIN is a secret like the key: entry data, not options.
+                if spin != entry.data.get(CONF_SPIN):
+                    data = {k: v for k, v in entry.data.items() if k != CONF_SPIN}
+                    if spin:
+                        data[CONF_SPIN] = spin
+                    self.hass.config_entries.async_update_entry(entry, data=data)
                 # The API switch is an entity, not a field here: keep its state.
                 user_input[CONF_API_ENABLED] = self.config_entry.options.get(
                     CONF_API_ENABLED, DEFAULT_API_ENABLED
@@ -355,6 +390,7 @@ class SkodaOptionsFlow(OptionsFlow):
                         CONF_KEY_EXPIRY_WARNING, DEFAULT_KEY_EXPIRY_WARNING
                     ),
                 ): BooleanSelector(),
+                _spin_field(spin): SPIN_SELECTOR,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

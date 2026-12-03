@@ -38,7 +38,22 @@ ALL_OPERATIONS = (
     "setChargeMode",
     "setChargingLimit",
     "updateChargingProfile",
+    "setChargingCurrent",
 )
+
+
+def operations_list(operations: tuple[str, ...] = ALL_OPERATIONS) -> list[dict]:
+    """``operations`` as API 1.3.0 reports them (Elroq: MAXIMUM/REDUCED)."""
+    return [
+        {
+            "name": op,
+            "vehicleDependentParameters": [{"name": "chargingCurrent"}]
+            if op == "setChargingCurrent"
+            else [],
+            "requiresSpin": False,
+        }
+        for op in operations
+    ]
 
 
 def profile(pid: int = 4) -> dict:
@@ -79,7 +94,7 @@ def command_vehicle(
     return {
         "vin": VIN,
         "name": "FICTION CAR",
-        "operations": [{"name": op} for op in operations],
+        "operations": operations_list(operations),
         "charging": {
             "carCapturedTimestamp": captured,
             "status": {"state": charging_state},
@@ -87,6 +102,7 @@ def command_vehicle(
                 "availableChargeModes": ["MANUAL", "PREFERRED_CHARGING_TIMES"],
                 "preferredChargeMode": "MANUAL",
                 "targetStateOfChargeInPercent": 80,
+                "maxChargeCurrentAc": "MAXIMUM",
             },
         },
         "airConditioning": {
@@ -179,5 +195,5 @@ def full_vehicle() -> dict:
             },
             "carCapturedTimestamp": captured,
         },
-        "operations": [{"name": op} for op in ALL_OPERATIONS],
+        "operations": operations_list(),
     }

@@ -8,12 +8,14 @@
           "api_key": "API key",
           "vin": "VIN",
           "device_name_source": "Device name",
+          "spin": "S-PIN (optional)",
           "charger_power_entity": "Charger power sensor (optional)"
         },
         "data_description": {
           "api_key": "The key (X-API-Key) from the MyŠkoda app. It expires and must be replaced in time.",
           "vin": "Vehicle identification number, 17 characters.",
           "device_name_source": "What the device name and the entity names are based on. The vehicle name is the default because the license plate and the VIN are private data.",
+          "spin": "Only needed for commands that the Škoda API protects with the S-PIN (currently auxiliary heating). The 4-digit S-PIN you set in the MyŠkoda app. Stored like the API key and never written to the log or the diagnostics. Leave empty if you do not need it.",
           "charger_power_entity": "Only if you have one: a sensor with the current power of your own charger (wallbox), in W. It confirms the start and stop of charging faster and without extra requests. Leave empty otherwise; commands are then confirmed by the Škoda API (next regular update)."
         }
       },
@@ -40,7 +42,8 @@
       "cannot_connect": "Failed to connect to the Škoda API.",
       "unexpected_response": "The Škoda API returned an unexpected response.",
       "unknown": "Unexpected error.",
-      "same_key": "This key is already in use."
+      "same_key": "This key is already in use.",
+      "invalid_spin": "The S-PIN must have exactly 4 digits (0–9)."
     },
     "abort": {
       "already_configured": "This vehicle is already configured.",
@@ -60,7 +63,8 @@
           "charger_power_entity": "Charger power sensor (optional)",
           "charger_active_w": "Charger power: charging from (W)",
           "charger_quiet_w": "Charger power: idle up to (W)",
-          "key_expiry_warning": "API key expiry warning"
+          "key_expiry_warning": "API key expiry warning",
+          "spin": "S-PIN (optional)"
         },
         "data_description": {
           "device_name_source": "Changes only the display names. Entity IDs and unique IDs stay the same.",
@@ -69,12 +73,14 @@
           "charger_power_entity": "Only if you have one: a sensor with the current power of your own charger (wallbox), in W. It confirms the start and stop of charging faster and without extra requests. Leave empty otherwise; commands are then confirmed by the Škoda API (next regular update).",
           "charger_active_w": "Only with a charger power sensor. Start of charging is confirmed when the charger delivers at least this power for 20 seconds. Default 500 W. Choose a value your charger reliably exceeds while charging.",
           "charger_quiet_w": "Only with a charger power sensor. Stop of charging is confirmed when the power stays at or below this value for 20 seconds. Default 10 W. Choose a value above your charger's standby power. Must be lower than the charging threshold.",
-          "key_expiry_warning": "Show a repair message (Settings → System → Repairs) from 7 days before the API key expires. It is checked on every start and disappears by itself once a new key is in use."
+          "key_expiry_warning": "Show a repair message (Settings → System → Repairs) from 7 days before the API key expires. It is checked on every start and disappears by itself once a new key is in use.",
+          "spin": "Only needed for commands that the Škoda API protects with the S-PIN (currently auxiliary heating). The 4-digit S-PIN you set in the MyŠkoda app. Clear the field to remove it."
         }
       }
     },
     "error": {
-      "charger_thresholds": "The idle threshold must be lower than the charging threshold."
+      "charger_thresholds": "The idle threshold must be lower than the charging threshold.",
+      "invalid_spin": "The S-PIN must have exactly 4 digits (0–9)."
     }
   },
   "selector": {
@@ -262,6 +268,17 @@
           "cleared": "Cleared"
         }
       },
+      "last_command_charging_current": {
+        "name": "Last charging current command",
+        "state": {
+          "accepted": "Accepted",
+          "confirmed": "Confirmed",
+          "not_confirmed": "Not confirmed",
+          "rejected": "Rejected",
+          "uncertain": "Uncertain",
+          "cleared": "Cleared"
+        }
+      },
       "last_command_profile": {
         "name": "Last profile command",
         "state": {
@@ -377,8 +394,11 @@
       }
     },
     "switch": {
+      "reduced_charging_current": {
+        "name": "Reduced charging current"
+      },
       "reduced_current": {
-        "name": "Reduced current"
+        "name": "Profile reduced current"
       },
       "auto_unlock_plug": {
         "name": "Unlock cable when charged"
@@ -455,6 +475,12 @@
     },
     "command_not_supported": {
       "message": "The vehicle does not offer this command ({operation}) according to the last update."
+    },
+    "command_current_unknown": {
+      "message": "The vehicle does not report yet which charging current setting it accepts. Try again after the next update."
+    },
+    "command_spin_required": {
+      "message": "This command needs the S-PIN. Enter it under Settings → Devices & services → Škoda API → Configure."
     },
     "command_invalid_value": {
       "message": "This value is not allowed for this command."

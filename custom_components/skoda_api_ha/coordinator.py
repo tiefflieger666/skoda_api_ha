@@ -53,6 +53,7 @@ from .commands import (
     Verdict,
     evaluate,
     preflight,
+    with_spin,
 )
 from .const import (
     CONF_API_ENABLED,
@@ -63,6 +64,7 @@ from .const import (
     CONF_CONFIRM_GET,
     CONF_KEY_EXPIRY_WARNING,
     CONF_POLLS_PER_HOUR,
+    CONF_SPIN,
     CONF_VIN,
     DEFAULT_API_ENABLED,
     DEFAULT_CHARGER_ACTIVE_W,
@@ -258,6 +260,11 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         return int(
             self.config_entry.options.get(CONF_POLLS_PER_HOUR, DEFAULT_POLLS_PER_HOUR)
         )
+
+    @property
+    def spin(self) -> str | None:
+        """S-PIN of the user, if set (never log it)."""
+        return self.config_entry.data.get(CONF_SPIN) or None
 
     @property
     def api_enabled(self) -> bool:
@@ -796,6 +803,7 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
                 state=self.commands,
                 last_sent=self._last_sent.get(command.key),
             )
+            with_spin(command, self.data.vehicle, self.spin)
         except CommandError as err:
             placeholders = dict(err.placeholders)
             if err.reason == "quota_reserve":
@@ -808,13 +816,15 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
     ) -> None:
         now = dt_util.utcnow()
         command = self._prepare_command(build, now)
+        # Checked in ``_prepare_command``; the S-PIN only lives in this copy.
+        body = with_spin(command, self.data.vehicle, self.spin)
 
         # Counted before sending: a lost answer may still have used a request.
         self.quota_state = self.quota_state.with_extra_request(now)
         self._last_sent[command.key] = now
         try:
             response = await self.client.async_send_command(
-                self.vin, command.method, command.path, command.body
+                self.vin, command.method, command.path, body
             )
         except SkodaVehicleBusyError as err:
             # Declined by the vehicle, not the quota: no cooldown, the

@@ -13,6 +13,10 @@ CONF_VIN: Final = "vin"
 # regular GET (no extra request) and replaces the active key only if it
 # answers for the same VIN and is valid longer (key change rule).
 CONF_API_KEY_CANDIDATE: Final = "api_key_candidate"
+# S-PIN of the MyŠkoda user (4 digits). Optional, kept in the entry data next
+# to the API key, sent only to operations with ``requiresSpin`` (API 1.3.0).
+# Never logged and redacted from diagnostics.
+CONF_SPIN: Final = "spin"
 ISSUE_KEY_REJECTED: Final = "key_candidate_rejected"
 ISSUE_NO_COMMAND_QUOTA: Final = "no_command_quota"
 # Repair warning before the API key expires (one issue per entry).

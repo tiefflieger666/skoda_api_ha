@@ -2078,6 +2078,77 @@
     'state': 'unknown',
   })
 # ---
+# name: test_entities_snapshot[sensor][sensor.fiction_car_last_charging_current_command-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': dict({
+      <SensorEntityCapabilityAttribute.OPTIONS: 'options'>: list([
+        'accepted',
+        'confirmed',
+        'not_confirmed',
+        'rejected',
+        'uncertain',
+        'cleared',
+      ]),
+    }),
+    'config_entry_id': <ANY>,
+    'config_subentry_id': <ANY>,
+    'device_class': None,
+    'device_id': <ANY>,
+    'disabled_by': None,
+    'domain': 'sensor',
+    'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
+    'entity_id': 'sensor.fiction_car_last_charging_current_command',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'Last charging current command',
+    'options': dict({
+    }),
+    'original_device_class': <SensorDeviceClass.ENUM: 'enum'>,
+    'original_icon': None,
+    'original_name': 'Last charging current command',
+    'platform': 'skoda_api_ha',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'last_command_charging_current',
+    'unique_id': 'TMBTEST0000000001_last_command_charging_current',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities_snapshot[sensor][sensor.fiction_car_last_charging_current_command-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      'at': None,
+      'command': None,
+      'detail': None,
+      <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'FICTION CAR Last charging current command',
+      <SensorEntityCapabilityAttribute.OPTIONS: 'options'>: list([
+        'accepted',
+        'confirmed',
+        'not_confirmed',
+        'rejected',
+        'uncertain',
+        'cleared',
+      ]),
+    }),
+    'context': <ANY>,
+    'entity_id': 'sensor.fiction_car_last_charging_current_command',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': 'unknown',
+  })
+# ---
 # name: test_entities_snapshot[sensor][sensor.fiction_car_last_climate_command-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
