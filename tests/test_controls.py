@@ -20,6 +20,7 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.skoda_api_ha import commands as cmd
 from custom_components.skoda_api_ha.climate import TemperatureMemory
+from custom_components.skoda_api_ha.const import CONF_SPIN
 from custom_components.skoda_api_ha.entity import (
     PENDING_ICON,
     operation_supported,
@@ -1043,3 +1044,106 @@ async def test_reduced_charging_current_unknown_value(
     await _setup(env, vehicle=vehicle)
     state = env.hass.states.get(f"switch.{CAR}_reduced_charging_current")
     assert state.state == STATE_UNKNOWN
+
+
+def _aux_vehicle() -> dict[str, Any]:
+    """Vehicle with an auxiliary heater (fake data; untested on a real one)."""
+    vehicle = full_vehicle()
+    vehicle["operations"] += [
+        {
+            "name": "startAuxiliaryHeating",
+            "vehicleDependentParameters": [],
+            "requiresSpin": True,
+        },
+        {
+            "name": "stopAuxiliaryHeating",
+            "vehicleDependentParameters": [],
+            "requiresSpin": False,
+        },
+    ]
+    vehicle["auxiliaryHeating"] = {
+        "state": "OFF",
+        "startMode": "HEATING",
+        "durationInSeconds": 600,
+        "targetTemperature": {"value": 22.5, "unit": "CELSIUS"},
+        "carCapturedTimestamp": "2026-11-23T09:55:00Z",
+    }
+    return vehicle
+
+
+async def test_aux_heating_not_created_without_heater(env: Env) -> None:
+    """The Elroq reports no auxiliary heater: no switch and no state sensor."""
+    await _setup(env, platforms=[*CONTROL_PLATFORMS, Platform.SENSOR])
+    assert env.hass.states.get(f"switch.{CAR}_auxiliary_heating") is None
+    assert env.hass.states.get(f"sensor.{CAR}_auxiliary_heating_state") is None
+
+
+async def test_aux_heating_switch_with_spin(env: Env) -> None:
+    """START needs the S-PIN and carries it; STOP never does."""
+    hass = env.hass
+    aioclient_mock = env.aioclient_mock
+    start_url = f"{VEHICLE_URL}/auxiliary-heating/start"
+    stop_url = f"{VEHICLE_URL}/auxiliary-heating/stop"
+    await _setup(
+        env, vehicle=_aux_vehicle(), platforms=[*CONTROL_PLATFORMS, Platform.SENSOR]
+    )
+    switch = f"switch.{CAR}_auxiliary_heating"
+    state = hass.states.get(switch)
+    assert state.state == "off"
+    assert state.attributes["start_mode"] == "HEATING"
+    assert state.attributes["duration_s"] == 600
+    assert state.attributes["target_temperature"] == 22.5
+    assert hass.states.get(f"sensor.{CAR}_auxiliary_heating_state").state == "off"
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(hass, "switch", "turn_on", entity_id=switch)
+    assert err.value.translation_key == "command_spin_required"
+    assert aioclient_mock.call_count == 0
+
+    hass.config_entries.async_update_entry(
+        env.entry, data={**env.entry.data, CONF_SPIN: "0815"}
+    )
+    await hass.async_block_till_done()
+    aioclient_mock.post(start_url, status=202, headers=COMMAND_HEADERS)
+    aioclient_mock.post(stop_url, status=202, headers=COMMAND_HEADERS)
+    await _call(hass, "switch", "turn_on", entity_id=switch)
+    assert _sent(aioclient_mock)[-1] == ("POST", start_url, {"spin": "0815"})
+    state = hass.states.get(switch)
+    assert (state.state, state.attributes["pending"]) == ("on", "on")
+    assert state.attributes["icon"] == PENDING_ICON
+
+    # STOP may follow a pending START at once and carries no S-PIN.
+    env.freezer.tick(timedelta(seconds=10))
+    await _call(hass, "switch", "turn_off", entity_id=switch)
+    assert _sent(aioclient_mock)[-1] == ("POST", stop_url, None)
+    assert hass.states.get(switch).attributes["pending"] == "off"
+
+
+async def test_aux_heating_rejected_points_to_spin(env: Env) -> None:
+    """A refused START that carried the S-PIN says to check it."""
+    hass = env.hass
+    await _setup(env, vehicle=_aux_vehicle())
+    hass.config_entries.async_update_entry(
+        env.entry, data={**env.entry.data, CONF_SPIN: "0815"}
+    )
+    await hass.async_block_till_done()
+    env.aioclient_mock.post(
+        f"{VEHICLE_URL}/auxiliary-heating/start",
+        status=403,
+        json={"type": "https://x/problems/operation-not-authorized"},
+    )
+    with pytest.raises(HomeAssistantError) as err:
+        await _call(
+            hass, "switch", "turn_on", entity_id=f"switch.{CAR}_auxiliary_heating"
+        )
+    assert err.value.translation_key == "command_rejected_spin"
+
+
+async def test_aux_heating_unknown_state(env: Env) -> None:
+    """UNKNOWN or a missing state is shown as unknown."""
+    vehicle = _aux_vehicle()
+    vehicle["auxiliaryHeating"] = {"state": "UNKNOWN"}
+    await _setup(env, vehicle=vehicle)
+    state = env.hass.states.get(f"switch.{CAR}_auxiliary_heating")
+    assert state.state == STATE_UNKNOWN
+    assert state.attributes["target_temperature"] is None
