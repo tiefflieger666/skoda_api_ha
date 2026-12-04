@@ -12,6 +12,7 @@ from custom_components.skoda_api_ha.quota import (
     can_spend_stop,
     estimate,
     interval_seconds,
+    max_polls_for_limit,
     plan_next_get,
     regular_gets_until_reset,
     reserve_for_limit,
@@ -34,11 +35,21 @@ def test_interval_from_polls(polls: int, expected: int) -> None:
 
 
 @pytest.mark.parametrize(
-    ("limit", "expected"), [(None, 8), (0, 8), (20, 8), (24, 8), (25, 9), (60, 20)]
+    ("limit", "expected"),
+    [(None, 17), (0, 17), (20, 8), (24, 8), (25, 9), (50, 17), (60, 20)],
 )
 def test_reserve_for_limit(limit: int | None, expected: int) -> None:
-    """Reserve max(8, ceil(limit / 3)); no larger quota assumed without headers."""
+    """Reserve max(8, ceil(limit / 3)); quota 50 assumed without headers."""
     assert reserve_for_limit(limit) == expected
+
+
+@pytest.mark.parametrize(
+    ("limit", "expected"),
+    [(None, 50), (0, 50), (-1, 50), (20, 20), (50, 50), (59, 59), (100, 59)],
+)
+def test_max_polls_for_limit(limit: int | None, expected: int) -> None:
+    """The options maximum follows the reported quota, capped by GET spacing."""
+    assert max_polls_for_limit(limit) == expected
 
 
 def test_estimate_without_history_is_due_now() -> None:

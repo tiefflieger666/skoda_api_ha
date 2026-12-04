@@ -38,10 +38,10 @@ DEFAULT_NAME_SOURCE: Final = NAME_SOURCE_VEHICLE_NAME
 CONF_POLLS_PER_HOUR: Final = "polls_per_hour"
 CONF_CONFIRM_GET: Final = "confirm_get"
 DEFAULT_POLLS_PER_HOUR: Final = 12
-# 0 = no regular GETs (only manual refreshes and commands). 20 = the whole
-# hourly quota of the vehicle: nothing is left for commands (design decision).
+# 0 = no regular GETs (only manual refreshes and commands). The maximum is
+# the hourly quota of the vehicle (``quota.max_polls_for_limit``): nothing is
+# then left for commands (design decision).
 MIN_POLLS_PER_HOUR: Final = 0
-MAX_POLLS_PER_HOUR: Final = 20
 # All API traffic on or off (switch entity, kept in the options).
 CONF_API_ENABLED: Final = "api_enabled"
 DEFAULT_API_ENABLED: Final = True

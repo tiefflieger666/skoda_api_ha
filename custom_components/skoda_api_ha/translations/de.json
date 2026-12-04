@@ -68,7 +68,7 @@
         },
         "data_description": {
           "device_name_source": "Ändert nur die Anzeigenamen. Entitäts-IDs und eindeutige IDs bleiben gleich.",
-          "polls_per_hour": "0 bis 20. Standard 12 (alle 5 Minuten), damit bleiben 8 Anfragen pro Stunde für Befehle und manuelle Aktualisierungen. 0: keine regulären Aktualisierungen (nur die Schaltfläche Aktualisieren und Befehle). Das Kontingent beträgt 20 Anfragen pro Stunde und Fahrzeug und wird mit jeder anderen App und jedem Werkzeug geteilt, das die API für dieses Fahrzeug nutzt. Ab 19 pro Stunde bleibt kein Kontingent für Befehle.",
+          "polls_per_hour": "0 bis {max_polls}. Standard 12 (alle 5 Minuten). 0: keine regulären Aktualisierungen (nur die Schaltfläche Aktualisieren und Befehle). Das Kontingent beträgt {limit} Anfragen pro Stunde und Fahrzeug (laut Škoda API) und wird mit jeder anderen App und jedem Werkzeug geteilt, das die API für dieses Fahrzeug nutzt. Eine Reserve von einem Drittel des Kontingents (mindestens 8 Anfragen pro Stunde) für Befehle und manuelle Aktualisierungen bleibt, solange die regulären Aktualisierungen Platz dafür lassen; nahe am Kontingent bleibt keine Anfrage für Befehle.",
           "confirm_get": "Nach einem Befehl eine zusätzliche Anfrage zur Bestätigung senden. Sie entfällt, wenn sonst die Reserve des Kontingents aufgebraucht würde; dann bestätigt die nächste regelmäßige Aktualisierung (oder der Leistungssensor der Wallbox, falls eingerichtet) den Befehl.",
           "charger_power_entity": "Nur falls vorhanden: ein Sensor mit der aktuellen Leistung Ihrer eigenen Wallbox, in W. Er bestätigt Start und Stopp des Ladens schneller und ohne zusätzliche Anfragen. Sonst leer lassen; Befehle werden dann über die Škoda API bestätigt (nächste regelmäßige Aktualisierung).",
           "charger_active_w": "Nur mit einem Leistungssensor der Wallbox. Der Ladestart gilt als bestätigt, wenn die Wallbox mindestens diese Leistung 20 Sekunden lang liefert. Standard 500 W. Wähle einen Wert, den deine Wallbox beim Laden sicher überschreitet.",
@@ -565,7 +565,7 @@
     },
     "no_command_quota": {
       "title": "Kein API-Kontingent für Befehle",
-      "description": "Mit {polls} regulären Aktualisierungen pro Stunde lässt das stündliche Kontingent des Fahrzeugs (20 Anfragen pro FIN) keine Reserve für Befehle und manuelle Aktualisierungen. Befehle werden abgelehnt (Laden stoppen nur, wenn eine Anfrage übrig ist). Wählen Sie unter Einstellungen → Geräte & Dienste → Škoda API → Konfigurieren weniger reguläre Aktualisierungen, um wieder Befehle zu verwenden."
+      "description": "Mit {polls} regulären Aktualisierungen pro Stunde lässt das stündliche Kontingent des Fahrzeugs ({limit} Anfragen pro FIN) keine Reserve für Befehle und manuelle Aktualisierungen. Befehle werden abgelehnt (Laden stoppen nur, wenn eine Anfrage übrig ist). Wählen Sie unter Einstellungen → Geräte & Dienste → Škoda API → Konfigurieren weniger reguläre Aktualisierungen, um wieder Befehle zu verwenden."
     },
     "key_expiring": {
       "title": "Škoda API-Schlüssel läuft bald ab ({name})",

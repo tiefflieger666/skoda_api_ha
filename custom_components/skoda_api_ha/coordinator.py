@@ -32,6 +32,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .api import (
+    QuotaInfo,
     SkodaApiClient,
     SkodaApiError,
     SkodaAuthError,
@@ -80,6 +81,7 @@ from .const import (
 )
 from .key_change import CandidateOutcome, judge_candidate, key_expiry_warning_at
 from .quota import (
+    DEFAULT_LIMIT,
     GOLDEN_RESERVE,
     PollPlan,
     QuotaState,
@@ -321,7 +323,10 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key=ISSUE_NO_COMMAND_QUOTA,
-            translation_placeholders={"polls": str(self.polls_per_hour)},
+            translation_placeholders={
+                "polls": str(self.polls_per_hour),
+                "limit": str(self.quota_state.limit or DEFAULT_LIMIT),
+            },
         )
 
     @property
@@ -523,6 +528,16 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         else:
             self._reject_candidate(outcome)
 
+    def _take_get_quota(self, started: datetime, quota: QuotaInfo) -> None:
+        """Take the quota headers of a GET; recheck the warning on a new limit."""
+        previous_limit = self.quota_state.limit
+        self.quota_state = self.quota_state.with_response(
+            started, quota.limit, quota.remaining, quota.reset_at
+        )
+        if self.quota_state.limit != previous_limit:
+            # The quota decides whether the polling leaves room for commands.
+            self._update_quota_issue()
+
     async def _async_update_data(self) -> VehicleResponse:
         """Exactly one GET when the planner allows it; no automatic retry.
 
@@ -596,9 +611,7 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
             ) from err
 
         quota = response.quota
-        self.quota_state = self.quota_state.with_response(
-            started, quota.limit, quota.remaining, quota.reset_at
-        )
+        self._take_get_quota(started, quota)
         self.last_success_at = dt_util.utcnow()
         if candidate:
             self._finish_candidate(candidate, response)

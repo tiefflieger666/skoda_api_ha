@@ -5,10 +5,11 @@ No Home Assistant imports.
 Rules:
 
 * Regular GETs at the interval chosen by the user (default 12 per hour, 0
-  to 20; 0 means no regular GETs).
+  up to the hourly quota reported by ``RateLimit-Limit``, 50 while it is
+  unknown; 0 means no regular GETs).
 * A reserve of ``max(8, ceil(limit / 3))`` requests is kept for commands and
   manual refreshes, but never more than the user leaves free: with more
-  regular GETs per hour the reserve is ``limit - GETs per hour`` (0 at 20).
+  regular GETs per hour the reserve is ``limit - GETs per hour`` (0 at the limit).
   Then the golden reserve cannot hold and commands are refused (user
   decision). Requests already spent from the reserve in the current
   window reduce what regular GETs must leave untouched.
@@ -27,7 +28,9 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
-DEFAULT_LIMIT = 20
+# Hourly per-VIN quota assumed until ``RateLimit-Limit`` reports it
+# (Škoda raised it from 20 to 50 in December 2026).
+DEFAULT_LIMIT = 50
 MIN_RESERVE = 8
 GOLDEN_RESERVE = 1
 RESET_GUARD_SECONDS = 10
@@ -36,11 +39,25 @@ RETRY_GUARD_SECONDS = 5
 # Without Retry-After and without a usable reset: wait 15 minutes (fail closed).
 DEFAULT_RETRY_SECONDS = 900
 QUOTA_WINDOW = timedelta(hours=1)
+# Regular GETs are at least MIN_GET_SPACING_SECONDS apart, so more per hour
+# are never possible, whatever quota the headers report.
+MAX_POLLS_PER_HOUR = 3600 // MIN_GET_SPACING_SECONDS
 
 
 def interval_seconds(polls_per_hour: int) -> int:
     """Regular GET interval in seconds for the polls per hour chosen by the user."""
     return math.ceil(3600 / max(1, polls_per_hour))
+
+
+def max_polls_for_limit(limit: int | None) -> int:
+    """Return the most regular GETs per hour the user may choose.
+
+    Follows the quota reported by ``RateLimit-Limit`` (``DEFAULT_LIMIT``
+    while unknown), capped by the minimum spacing of GETs.
+    """
+    if not isinstance(limit, int) or limit < 1:
+        limit = DEFAULT_LIMIT
+    return min(limit, MAX_POLLS_PER_HOUR)
 
 
 def reserve_for_limit(limit: int | None) -> int:
