@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.number import (
     NumberEntity,
@@ -23,6 +23,7 @@ from .entity import (
     profile_value,
     supported_controls,
 )
+from .profiles import async_setup_profile_entities
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -91,6 +92,8 @@ NUMBERS: tuple[SkodaNumberDescription, ...] = (
     ),
 )
 
+PROFILE_NUMBERS = tuple(n for n in NUMBERS if n.setting is not None)
+
 
 async def async_setup_entry(
     _hass: HomeAssistant,
@@ -102,6 +105,18 @@ async def async_setup_entry(
     async_add_entities(
         SkodaNumber(coordinator, description)
         for description in supported_controls(coordinator, NUMBERS)
+    )
+
+    def _profile_entities(profile: dict[str, Any]) -> list[SkodaNumber]:
+        entities = []
+        for description in PROFILE_NUMBERS:
+            entity = SkodaNumber(coordinator, description)
+            entity.bind_profile(profile)
+            entities.append(entity)
+        return entities
+
+    async_setup_profile_entities(
+        coordinator, entry, "number", async_add_entities, _profile_entities
     )
 
 
@@ -122,9 +137,19 @@ class SkodaNumber(SkodaControlEntity, NumberEntity):
     @property
     def native_value(self) -> float | None:
         """Value from the last GET."""
+        setting = self.entity_description.setting
+        if setting is not None and self._profile_id is not None:
+            return profile_value(self.vehicle, setting, self._profile_id)
         return self.entity_description.value_fn(self.vehicle)
 
     async def async_set_native_value(self, value: float) -> None:
         """Send the new value."""
+        setting = self.entity_description.setting
+        profile_id = self._profile_id
+        if setting is not None and profile_id is not None:
+            await self.async_send(
+                lambda v: commands.profile_setting(v, setting, value, profile_id)
+            )
+            return
         build = self.entity_description.build
         await self.async_send(lambda v: build(v, value))

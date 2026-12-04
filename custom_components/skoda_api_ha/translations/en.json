@@ -75,6 +75,26 @@
           "charger_quiet_w": "Only with a charger power sensor. Stop of charging is confirmed when the power stays at or below this value for 20 seconds. Default 10 W. Choose a value above your charger's standby power. Must be lower than the charging threshold.",
           "key_expiry_warning": "Show a repair message (Settings → System → Repairs) from 7 days before the API key expires. It is checked on every start and disappears by itself once a new key is in use.",
           "spin": "Only needed for commands that the Škoda API protects with the S-PIN (currently auxiliary heating). The 4-digit S-PIN you set in the MyŠkoda app. Clear the field to remove it."
+        },
+        "sections": {
+          "parking_alert": {
+            "name": "Parking alert",
+            "description": "A notification when the vehicle is parked but not locked or with open windows. Uses no requests: it reads the regular updates. Off while no recipient is chosen.",
+            "data": {
+              "alert_targets": "Notify",
+              "alert_delay": "Delay after parking (minutes)",
+              "alert_windows": "Check windows",
+              "alert_critical": "Critical notification",
+              "alert_safe_zones": "Safe zones"
+            },
+            "data_description": {
+              "alert_targets": "Notify actions that get the alert, for example notify.mobile_app_my_phone. Empty: no alert.",
+              "alert_delay": "How long the vehicle may stay unsecured before the alert (0–60, default 5). The state is known only at each update, so the alert can come up to one update interval later.",
+              "alert_windows": "Open windows (and sunroof) also count. Turn off for vehicles without electric windows.",
+              "alert_critical": "For the Companion app (notify.mobile_app_*): a critical alert that also sounds in silent mode and Focus (iOS) or uses the alarm stream (Android). Off: a normal notification. Never critical when only the lock status is unknown.",
+              "alert_safe_zones": "In these zones (for example a garage or a car wash) the alert is a normal notification, never critical."
+            }
+          }
         }
       }
     },
@@ -362,6 +382,9 @@
       },
       "climate_without_external_power": {
         "name": "Climate without external power"
+      },
+      "parked_unsecured": {
+        "name": "Parked, not secured"
       }
     },
     "device_tracker": {
@@ -411,6 +434,12 @@
       },
       "profile_min_soc": {
         "name": "Profile minimum charge"
+      },
+      "named_profile_target_soc": {
+        "name": "{profile} target charge"
+      },
+      "named_profile_min_soc": {
+        "name": "{profile} minimum charge"
       }
     },
     "switch": {
@@ -443,6 +472,24 @@
       },
       "aux_heating": {
         "name": "Auxiliary heating"
+      },
+      "named_reduced_current": {
+        "name": "{profile} reduced current"
+      },
+      "named_auto_unlock_plug": {
+        "name": "{profile} unlock cable when charged"
+      },
+      "named_charging_time_1": {
+        "name": "{profile} charging time 1"
+      },
+      "named_charging_time_2": {
+        "name": "{profile} charging time 2"
+      },
+      "named_charging_time_3": {
+        "name": "{profile} charging time 3"
+      },
+      "named_charging_time_4": {
+        "name": "{profile} charging time 4"
       }
     },
     "time": {
@@ -469,6 +516,30 @@
       },
       "charging_time_4_end": {
         "name": "Charging time 4 to"
+      },
+      "named_charging_time_1_start": {
+        "name": "{profile} charging time 1 from"
+      },
+      "named_charging_time_2_start": {
+        "name": "{profile} charging time 2 from"
+      },
+      "named_charging_time_3_start": {
+        "name": "{profile} charging time 3 from"
+      },
+      "named_charging_time_4_start": {
+        "name": "{profile} charging time 4 from"
+      },
+      "named_charging_time_1_end": {
+        "name": "{profile} charging time 1 to"
+      },
+      "named_charging_time_2_end": {
+        "name": "{profile} charging time 2 to"
+      },
+      "named_charging_time_3_end": {
+        "name": "{profile} charging time 3 to"
+      },
+      "named_charging_time_4_end": {
+        "name": "{profile} charging time 4 to"
       }
     },
     "image": {
@@ -510,6 +581,9 @@
     },
     "command_no_location_profile": {
       "message": "The vehicle is not parked at a location with a saved charging profile."
+    },
+    "command_no_profile": {
+      "message": "The vehicle no longer reports this charging profile. It may have been deleted in the MyŠkoda app."
     },
     "command_profile_incomplete": {
       "message": "The charging profile in the last update is incomplete. Wait for the next update."
@@ -570,6 +644,60 @@
     },
     "climate_temperature_confirm_start": {
       "message": "The air conditioning is off. The API can only send a temperature by starting it: {temperature} °C starts the air conditioning now with one request from the API quota ({remaining} requests left until {reset}, {spare} of them free for commands). Set {temperature} °C again within {seconds} s to start it."
+    },
+    "command_no_timer": {
+      "message": "The charging profile has no timer {timer}."
+    },
+    "action_not_profile_entity": {
+      "message": "{entity_id} is not a charging profile control of the Škoda API integration."
+    },
+    "action_one_profile": {
+      "message": "Pick controls of exactly one charging profile of one vehicle."
+    },
+    "action_not_loaded": {
+      "message": "The Škoda API integration of this vehicle is not loaded."
+    },
+    "action_no_changes": {
+      "message": "Set at least one field to change."
+    },
+    "parking_title": {
+      "message": "{name}: parked, not secured"
+    },
+    "parking_message": {
+      "message": "{name} is parked {place}: {reasons}. Last report from the vehicle at {time}."
+    },
+    "parking_message_unknown": {
+      "message": "{name} is parked {place}. The lock status is unknown (last report from the vehicle at {time})."
+    },
+    "parking_place_zone": {
+      "message": "in {zone}"
+    },
+    "parking_place_address": {
+      "message": "at {address}"
+    },
+    "parking_place_zone_address": {
+      "message": "in {zone} ({address})"
+    },
+    "parking_reason_unlocked": {
+      "message": "not locked"
+    },
+    "parking_reason_doors_open": {
+      "message": "a door is open"
+    },
+    "parking_reason_trunk_open": {
+      "message": "the boot is open"
+    },
+    "parking_reason_bonnet_open": {
+      "message": "the bonnet is open"
+    },
+    "parking_reason_windows_open": {
+      "message": "windows are open"
+    },
+    "parking_reason_sunroof_open": {
+      "message": "the sunroof is open"
+    },
+    "parking_reason_lock_unknown": {
+      "message": "lock status unknown"
     }
   },
   "issues": {
@@ -600,6 +728,38 @@
     "key_expired": {
       "title": "Škoda API key expired ({name})",
       "description": "The API key for {name} expired on {expires}. Create a new key in the MyŠkoda app (Profile → Smart home) and enter it in the reauthentication dialog or under Settings → Devices & services → Škoda API → ⋮ → Reconfigure. This message disappears once the new key is in use."
+    }
+  },
+  "services": {
+    "update_charging_profile": {
+      "name": "Update charging profile",
+      "description": "Changes several settings of one charging profile with one request to the Škoda API. Only the fields you set change; everything else stays as the vehicle reported it.",
+      "fields": {
+        "target_soc": {
+          "name": "Target charge",
+          "description": "Charge up to this level (50–100 %, steps of 10)."
+        },
+        "min_soc": {
+          "name": "Minimum charge",
+          "description": "Below this level the vehicle charges at once (0–50 %, steps of 10)."
+        },
+        "reduced_current": {
+          "name": "Reduced current",
+          "description": "On: reduced charging current, off: maximum."
+        },
+        "unlock_cable": {
+          "name": "Unlock cable when charged",
+          "description": "Unlock the charging cable when charging is complete."
+        },
+        "preferred_charging_times": {
+          "name": "Preferred charging times",
+          "description": "List of changes: number (1–4) and enabled, start, end (HH:MM). Start and end go together."
+        },
+        "timers": {
+          "name": "Departure timers",
+          "description": "List of changes: number and enabled, time (HH:MM), days (weekly) or one_off_day (once). Untested on a vehicle."
+        }
+      }
     }
   }
 }

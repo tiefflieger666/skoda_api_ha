@@ -288,3 +288,62 @@ async def test_issue_removed_with_entry(
     assert await hass.config_entries.async_remove(config_entry.entry_id)
     await hass.async_block_till_done()
     assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_NO_COMMAND_QUOTA) is None
+
+
+def test_extra_get_booked_as_regular() -> None:
+    """A successful extra GET leaves the reserve whole and moves the GET clock."""
+    reset = NOW + timedelta(minutes=30)
+    before = QuotaState(
+        limit=20, remaining=12, reset_at=reset, last_get_at=NOW - timedelta(minutes=3)
+    )
+    extra = before.with_extra_request(NOW)
+    assert extra.extra_spent(NOW) == 1
+    answered = extra.with_response(NOW, 20, 11, reset).with_extra_as_regular(NOW)
+    assert answered.extra_spent(NOW) == 0
+    assert answered.last_get_at == NOW
+    # The next regular GET follows one full interval after the refresh, and
+    # one regular GET fewer is needed until the reset.
+    assert plan_next_get(answered, NOW, 12).next_get_at >= NOW + timedelta(minutes=5)
+    assert regular_gets_until_reset(answered, NOW, 12) < regular_gets_until_reset(
+        before, NOW, 12
+    )
+
+
+async def test_refresh_restarts_regular_schedule(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A manual refresh counts as the regular GET (user 2026-12-03)."""
+    freezer.move_to(NOW)
+    headers = {**QUOTA_HEADERS, "RateLimit-Remaining": "19", "RateLimit-Reset": "3600"}
+    config_entry.add_to_hass(hass)
+    aioclient_mock.get(VEHICLE_URL, json={"vehicle": full_vehicle()}, headers=headers)
+    with patch("custom_components.skoda_api_ha.PLATFORMS", PLATFORMS):
+        await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+    aioclient_mock.clear_requests()
+    coordinator = config_entry.runtime_data.coordinator
+
+    freezer.tick(timedelta(minutes=2))
+    aioclient_mock.get(
+        VEHICLE_URL,
+        json={"vehicle": full_vehicle()},
+        headers={**headers, "RateLimit-Remaining": "18", "RateLimit-Reset": "3480"},
+    )
+    await hass.services.async_call(
+        "button", "press", {"entity_id": f"button.{CAR}_refresh"}, blocking=True
+    )
+    assert aioclient_mock.call_count == 1
+    now = dt_now(freezer)
+    assert coordinator.quota_state.last_get_at == now
+    assert coordinator.quota_state.extra_spent(now) == 0
+    assert coordinator.plan.reserve == 8
+    assert coordinator.plan.next_get_at >= now + timedelta(minutes=5)
+
+    # Nothing at the old slot (5 minutes after the first GET).
+    freezer.tick(timedelta(minutes=3, seconds=30))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert aioclient_mock.call_count == 1

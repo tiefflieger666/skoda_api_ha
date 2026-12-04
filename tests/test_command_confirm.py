@@ -306,7 +306,9 @@ async def test_confirmation_get(
     result = coordinator.commands.results[CommandGroup.CHARGING_LIMIT]
     assert (result.result, result.detail) == ("confirmed", "confirmation_get")
     # Taken from the reserve: the command and the confirmation GET.
-    assert coordinator.quota_state.extra_spent(NOW + timedelta(minutes=4)) == 2
+    # The command is taken from the reserve; the confirmation GET counts as
+    # the regular GET (user 2026-12-03).
+    assert coordinator.quota_state.extra_spent(NOW + timedelta(minutes=4)) == 1
 
 
 async def test_confirmation_get_skipped(

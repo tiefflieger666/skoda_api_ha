@@ -207,7 +207,11 @@ async def test_manual_refresh_uses_reserve_only_with_golden_reserve(
     config_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """A refresh before the planned time is an extra request from the reserve."""
+    """A refresh before the planned time is allowed only with the golden reserve.
+
+    Once answered it counts as the regular GET (user 2026-12-03): the reserve
+    stays whole and the next regular GET follows one interval later.
+    """
     freezer.move_to(NOW)
     headers = QUOTA_HEADERS | {"RateLimit-Remaining": "19", "RateLimit-Reset": "3600"}
     aioclient_mock.get(VEHICLE_URL, json=vehicle_body(), headers=headers)
@@ -218,7 +222,8 @@ async def test_manual_refresh_uses_reserve_only_with_golden_reserve(
     freezer.tick(70)
     await coordinator.async_refresh()
     assert aioclient_mock.call_count == 2
-    assert coordinator.quota_state.extra_spent(NOW + timedelta(seconds=70)) == 1
+    assert coordinator.quota_state.extra_spent(NOW + timedelta(seconds=70)) == 0
+    assert coordinator.quota_state.last_get_at == NOW + timedelta(seconds=70)
 
     # 12 left with 11 regular GETs to go: one more extra request would break
     # the golden reserve, so the next early refresh sends nothing.
