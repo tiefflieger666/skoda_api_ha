@@ -80,12 +80,12 @@ from .const import (
     MAX_ALERT_DELAY,
     MAX_CHARGER_ACTIVE_W,
     MAX_CHARGER_QUIET_W,
-    MAX_POLLS_PER_HOUR,
     MIN_POLLS_PER_HOUR,
     NAME_SOURCES,
 )
 from .coordinator import async_hand_over_flow_get, async_record_flow_get
 from .naming import device_name
+from .quota import DEFAULT_LIMIT, MAX_POLLS_PER_HOUR, max_polls_for_limit
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -438,6 +438,11 @@ class SkodaOptionsFlow(OptionsFlow):
                 return self.async_create_entry(data=user_input)
 
         options = {**self.config_entry.options, **(user_input or {})}
+        limit = _quota_limit(entry)
+        current = int(options.get(CONF_POLLS_PER_HOUR, DEFAULT_POLLS_PER_HOUR))
+        # Never below the saved value, so the form stays valid if the quota
+        # shrinks; the planner follows the headers anyway.
+        max_polls = min(MAX_POLLS_PER_HOUR, max(max_polls_for_limit(limit), current))
         schema = vol.Schema(
             {
                 vol.Required(
@@ -450,7 +455,7 @@ class SkodaOptionsFlow(OptionsFlow):
                 ): NumberSelector(
                     NumberSelectorConfig(
                         min=MIN_POLLS_PER_HOUR,
-                        max=MAX_POLLS_PER_HOUR,
+                        max=max_polls,
                         step=1,
                         mode=NumberSelectorMode.BOX,
                     )
@@ -484,4 +489,21 @@ class SkodaOptionsFlow(OptionsFlow):
                 ),
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "max_polls": str(max_polls),
+                "limit": str(limit or DEFAULT_LIMIT),
+            },
+        )
+
+
+def _quota_limit(entry: SkodaConfigEntry) -> int | None:
+    """Return the hourly quota last reported by the API (``None`` if unknown)."""
+    runtime = getattr(entry, "runtime_data", None)
+    coordinator = getattr(runtime, "coordinator", None)
+    state = getattr(coordinator, "quota_state", None)
+    limit = getattr(state, "limit", None)
+    return limit if isinstance(limit, int) and limit > 0 else None

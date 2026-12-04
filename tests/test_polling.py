@@ -62,8 +62,30 @@ PLATFORMS = [Platform.SWITCH, Platform.BUTTON, Platform.SENSOR, Platform.NUMBER]
 def test_reserve_follows_polls(polls: int, reserve: int, commands: bool) -> None:  # noqa: FBT001
     """The reserve is never more than the user leaves free (limit 20)."""
     assert reserve_for_polls(20, polls) == reserve
-    assert reserve_for_polls(None, polls) == reserve
     assert commands_possible(20, polls) is commands
+
+
+@pytest.mark.parametrize(
+    ("polls", "reserve", "commands"),
+    [
+        (0, 17, True),
+        (12, 17, True),
+        (33, 17, True),
+        (45, 5, True),
+        (48, 2, True),
+        (49, 1, False),
+        (50, 0, False),
+    ],
+)
+def test_reserve_follows_polls_quota_50(
+    polls: int,
+    reserve: int,
+    commands: bool,  # noqa: FBT001
+) -> None:
+    """Quota 50 (also assumed while unknown): reserve 17, none left at 49+."""
+    for limit in (50, None):
+        assert reserve_for_polls(limit, polls) == reserve
+        assert commands_possible(limit, polls) is commands
 
 
 def test_twenty_polls_use_the_whole_quota() -> None:

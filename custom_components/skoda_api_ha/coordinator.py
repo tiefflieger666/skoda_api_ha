@@ -32,6 +32,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .api import (
+    QuotaInfo,
     SkodaApiClient,
     SkodaApiError,
     SkodaAuthError,
@@ -81,6 +82,7 @@ from .const import (
 from .key_change import CandidateOutcome, judge_candidate, key_expiry_warning_at
 from .profiles import ProfileTracker
 from .quota import (
+    DEFAULT_LIMIT,
     GOLDEN_RESERVE,
     PollPlan,
     QuotaState,
@@ -324,7 +326,10 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key=ISSUE_NO_COMMAND_QUOTA,
-            translation_placeholders={"polls": str(self.polls_per_hour)},
+            translation_placeholders={
+                "polls": str(self.polls_per_hour),
+                "limit": str(self.quota_state.limit or DEFAULT_LIMIT),
+            },
         )
 
     @property
@@ -526,22 +531,26 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         else:
             self._reject_candidate(outcome)
 
-    def _book_response(
-        self, started: datetime, response: VehicleResponse, *, extra: bool
+    def _take_get_quota(
+        self, started: datetime, quota: QuotaInfo, *, extra: bool = False
     ) -> None:
         """Take the quota headers of a successful GET.
 
-        An extra GET (refresh, confirmation) brings the same fresh data as
-        the regular GET, so while regular GETs run it counts as one: the next
-        regular GET follows one interval after it and the reserve stays whole
+        A new limit rechecks the "no quota for commands" warning. An extra
+        GET (refresh, confirmation) brings the same fresh data as the regular
+        GET, so while regular GETs run it counts as one: the next regular GET
+        follows one interval after it and the reserve stays whole
         (user 2026-12-03).
         """
-        quota = response.quota
+        previous_limit = self.quota_state.limit
         self.quota_state = self.quota_state.with_response(
             started, quota.limit, quota.remaining, quota.reset_at
         )
         if extra and self.regular_polling:
             self.quota_state = self.quota_state.with_extra_as_regular(started)
+        if self.quota_state.limit != previous_limit:
+            # The quota decides whether the polling leaves room for commands.
+            self._update_quota_issue()
 
     async def _async_update_data(self) -> VehicleResponse:
         """Exactly one GET when the planner allows it; no automatic retry.
@@ -616,7 +625,7 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
             ) from err
 
         quota = response.quota
-        self._book_response(started, response, extra=extra)
+        self._take_get_quota(started, quota, extra=extra)
         self.last_success_at = dt_util.utcnow()
         if candidate:
             self._finish_candidate(candidate, response)

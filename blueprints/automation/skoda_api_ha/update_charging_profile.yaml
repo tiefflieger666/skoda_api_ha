@@ -4,7 +4,7 @@ blueprint:
     Changes settings of one charging profile of the Škoda API integration
     when your trigger fires and your conditions hold, for slow, rare changes
     (time of day, season, electricity tariff). One change costs one request
-    of the 20 per hour. It is only sent while enough requests are left and no
+    of the 50 per hour. It is only sent while enough requests are left and no
     profile change waits for confirmation; after a change, new triggers are
     ignored for the pause. Not made to follow solar surplus minute by minute.
     Fields left at "do not change" (or 0) stay as they are.

@@ -15,7 +15,7 @@ Custom integration for [Home Assistant](https://www.home-assistant.io/) based on
 4. **Optional, own charger (wallbox):** if Home Assistant has a sensor with the current power of your home charger (W or kW), select it as **Charger power sensor (optional)**, either when adding the vehicle or later under Settings → Devices & services → Škoda API → **Configure**. It confirms start and stop of charging within about 20 seconds and without extra API requests. If your charger's standby or charging power is unusual, adjust **Charger power: charging from / idle up to** (defaults 500 W and 10 W) in the same form; without it the next regular update confirms them ([details](#best-practice-charging-at-home)).
 5. **Done.** The vehicle updates every 5 minutes (12 per hour) and 8 requests per hour stay free for commands. Change this under **Configure** if needed ([options](#options)).
 
-> **⚠️ Only 20 API requests per hour per vehicle**, shared with every other app or integration using the same vehicle. Do not run a second Škoda integration for the same car.
+> **⚠️ Only 50 API requests per hour per vehicle**, shared with every other app or integration using the same vehicle. Do not run a second Škoda integration for the same car.
 
 ## Contents
 [Features](#features) · [Supported vehicles](#supported-vehicles) · [Requirements](#requirements) · [Installation](#installation) · [Configuration](#configuration) · [Entities](#entities) · [API quota and polling](#api-quota-and-polling) · [Commands](#commands) · [Action: update charging profile](#action-update-charging-profile) · [Parking alert](#parking-alert) · [Examples](#examples) · [Languages](#languages) · [Limitations](#limitations) · [Troubleshooting](#troubleshooting) · [Removal](#removal) · [Security](#security) · [License](#license)
@@ -24,13 +24,13 @@ Custom integration for [Home Assistant](https://www.home-assistant.io/) based on
 - **Vehicle data:** battery, range, odometer, charging (state, power, rate, time, limit, profile), climate, doors, windows, locks, lights, parking position (map) and a picture of the vehicle. See [Entities](#entities).
 - **Controls:** start and stop charging, air conditioning with target temperature, auxiliary heating (with the S-PIN, untested), charge mode, charge limit, reduced or maximum charging current, the charging profile of the current location and of every saved charging profile (reduced current, target and minimum charge, cable unlock, preferred charging times), and an [action](#action-update-charging-profile) that changes several profile settings (also departure timers) in one request, with a [blueprint](#blueprint-change-a-charging-profile-with-safeguards). Only the operations your vehicle supports are created.
 - **Parking alert:** a notification (optionally critical) when the vehicle is parked but not locked or with open windows, with the zone and address. See [Parking alert](#parking-alert).
-- **Quota aware:** the API allows 20 requests per hour per vehicle. The integration plans every request from the quota headers, keeps a reserve for commands and always leaves one request unused, except for stopping charging (see [API quota and polling](#api-quota-and-polling)). A restart of Home Assistant uses no request.
+- **Quota aware:** the API allows 50 requests per hour per vehicle (20 until December 2026). The integration reads the quota from the `RateLimit-Limit` header, plans every request from the quota headers, keeps a reserve for commands and always leaves one request unused, except for stopping charging (see [API quota and polling](#api-quota-and-polling)). A restart of Home Assistant uses no request.
 - **Reliable commands:** each command is sent exactly once and shown as *pending* (hourglass icon) until a later update confirms it. Start and stop of charging can also be confirmed by your own charger power sensor, without any extra request.
 - **Key management:** reauthentication, key change before expiry without an extra request, a sensor with the expiry date of the key and a repair warning 7 days before the key expires.
 - **Home Assistant standards:** UI setup only (config flow), diagnostics download without personal data, repair messages, English and German translations.
 
 ### Built-in Škoda integration
-Home Assistant 2026.11 includes a built-in [Škoda](https://www.home-assistant.io/integrations/skoda/) integration on the same public API. It is read-only (no charging or climate control). This integration adds the controls, the quota planning and command confirmation. **Do not use both for the same vehicle:** they share the same 20 requests per hour.
+Home Assistant 2026.11 includes a built-in [Škoda](https://www.home-assistant.io/integrations/skoda/) integration on the same public API. It is read-only (no charging or climate control). This integration adds the controls, the quota planning and command confirmation. **Do not use both for the same vehicle:** they share the same 50 requests per hour.
 
 ## Supported vehicles
 Vehicles that are available in the MyŠkoda app with an active **Škoda Connect** service. **Available sensors depend on the vehicle's model, powertrain, equipment, and the validity of Škoda Connect licenses.** The integration creates only the entities for data the API reports for your vehicle, and only the controls for operations it lists for your vehicle. When a Škoda Connect service expires, the related values are no longer reported (renew the service in the Škoda Connect Shop).
@@ -75,7 +75,7 @@ Checking the key uses one request from the hourly API quota of the vehicle.
 | Option | Default | Description |
 |---|---|---|
 | Device name | vehicle name | Can be changed at any time. Only the display names change; existing `entity_id`s stay as they were created, and `unique_id`s are always based on the VIN. Saving the options does not use any API request. |
-| Regular updates per hour | 12 | 0 to 20. With 12 (every 5 minutes), 8 requests per hour stay in reserve for commands and manual refreshes. 0: no regular updates (only the Refresh button and commands; a restart makes no request). **From 19 per hour there is no quota left for commands** (a repair warning says so). |
+| Regular updates per hour | 12 | 0 up to the hourly quota reported by the API (50). With 12 (every 5 minutes), 17 requests per hour stay in reserve for commands and manual refreshes. 0: no regular updates (only the Refresh button and commands; a restart makes no request). **From 49 per hour there is no quota left for commands** (a repair warning says so). |
 | Confirmation request after a command | off | Off: the next regular update (or the charger power sensor, if set) confirms the command, with no extra request. On: one extra request after a command. It is skipped if the reserve would run out; then the next regular update (or the charger power sensor, if set) confirms the command. |
 | Charger power sensor | empty | Optional. Can be added, changed or removed at any time. |
 | Charger power: charging from (W) | 500 | Only with a charger power sensor. A start of charging is confirmed when the charger delivers at least this power for 20 seconds. Choose a value your charger reliably exceeds while charging. |
@@ -282,15 +282,15 @@ Sensors of the category *Diagnostic*. They stay available when the API fails (th
 Lock and unlock, wake-up, seat heating, climate timers, service intervals, outside temperature and the software version are not part of the MyŠkoda Public API.
 
 ## API quota and polling
-> **⚠️ The Škoda API allows only 20 requests per hour per vehicle (VIN). This quota is shared by every app, script or integration that uses the API for the same vehicle with any key. Requests made elsewhere (another Home Assistant, a script, a second integration) use the same 20 requests and leave fewer for this integration, which then updates less often and may refuse commands.**
+> **⚠️ The Škoda API allows only 50 requests per hour per vehicle (VIN). This quota is shared by every app, script or integration that uses the API for the same vehicle with any key. Requests made elsewhere (another Home Assistant, a script, a second integration) use the same 50 requests and leave fewer for this integration, which then updates less often and may refuse commands.**
 
 <details>
 <summary>How requests are planned (details)</summary>
 
-- One regular update is exactly one request (`GET /api/v1/vehicles/{vin}`). By default there are 12 regular updates per hour (every 5 minutes); you can choose **0 to 20** in the options.
+- One regular update is exactly one request (`GET /api/v1/vehicles/{vin}`). By default there are 12 regular updates per hour (every 5 minutes); you can choose **0 up to the quota** in the options (0 to 50; the maximum follows the `RateLimit-Limit` header).
   - **0:** no regular updates. The data changes only with the Refresh button (one request each) and a restart makes no request.
-  - **19 or 20:** the regular updates use (almost) the whole quota. Nothing is left for commands and manual refreshes, so they are refused (stop charging only if a request is left). A repair warning (Settings → System → Repairs) says so while this is set.
-- A reserve of `max(8, limit / 3)` requests (8 with a limit of 20) is kept for commands and manual refreshes, but never more than the regular updates leave free (`20 − updates per hour`, so 5 with 15 per hour and 0 with 20).
+  - **49 or 50:** the regular updates use (almost) the whole quota. Nothing is left for commands and manual refreshes, so they are refused (stop charging only if a request is left). A repair warning (Settings → System → Repairs) says so while this is set.
+- A reserve of `max(8, limit / 3)` requests (17 with a limit of 50) is kept for commands and manual refreshes, but never more than the regular updates leave free (`50 − updates per hour`, so 5 with 45 per hour and 0 with 50).
 - After every response the next update is planned again from the `RateLimit-Remaining` and `RateLimit-Reset` headers. If another client used part of the quota, the integration automatically waits longer so that the reserve stays untouched.
 - After HTTP 429 no request is sent until `Retry-After` has passed (or the quota resets).
 - An HTTP 429 with the problem type `vehicle-not-accepting-requests` comes from the vehicle, not from the quota: the vehicle limits how often it takes requests, or its battery is low. The command is shown as rejected (`Last ... command` sensor, detail `vehicle-not-accepting-requests`) and you can try again later. It does not start the quota wait; the request still counts against the quota.
@@ -371,7 +371,7 @@ data:
 ### Blueprint: change a charging profile with safeguards
 [![Import the blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftiefflieger666%2Fskoda_api_ha%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fskoda_api_ha%2Fupdate_charging_profile.yaml)
 
-**Škoda charging profile – change with safeguards** calls the action when your trigger fires and your conditions hold (time of day, season, tariff). Pick the profile, the fields to change (the rest stays), the sensor *Quota remaining* and a pause. It sends only while at least 6 requests are left (adjustable), no profile change waits for confirmation and the profile is reported; after a change it ignores new triggers for the pause (30 minutes by default). It is made for rare changes, not for following solar surplus minute by minute: the quota is 20 requests per hour and the vehicle needs 20 seconds to a few minutes to apply a change. HACS does not install blueprints; import it with the button or from `blueprints/automation/skoda_api_ha/` of this repository.
+**Škoda charging profile – change with safeguards** calls the action when your trigger fires and your conditions hold (time of day, season, tariff). Pick the profile, the fields to change (the rest stays), the sensor *Quota remaining* and a pause. It sends only while at least 6 requests are left (adjustable), no profile change waits for confirmation and the profile is reported; after a change it ignores new triggers for the pause (30 minutes by default). It is made for rare changes, not for following solar surplus minute by minute: the quota is 50 requests per hour and the vehicle needs 20 seconds to a few minutes to apply a change. HACS does not install blueprints; import it with the button or from `blueprints/automation/skoda_api_ha/` of this repository.
 
 ## Parking alert
 A notification when the vehicle is **parked but not secured**. It uses **no requests**: it reads the regular updates. Off until you choose a recipient.
@@ -495,7 +495,7 @@ More ideas: start the air conditioning before a departure time, set the charge l
 
 ## Limitations
 - **Tested only on the Škoda Elroq, software version 5.6.4.** Other models may report fields or operations differently. Entities and controls follow what the API reports for your vehicle.
-- **20 requests per hour per vehicle**, shared with every other client of the API for the same VIN. The data is therefore up to a few minutes old (every 5 minutes by default), and the vehicle itself reports charging changes with a delay of a few minutes.
+- **50 requests per hour per vehicle**, shared with every other client of the API for the same VIN. The data is therefore up to a few minutes old (every 5 minutes by default), and the vehicle itself reports charging changes with a delay of a few minutes.
 - **No lock/unlock, wake-up, horn/flash, trip history, seat heating, climate timers, service intervals or cabin temperature:** these are not part of the MyŠkoda Public API (see [Not available in the API](#not-available-in-the-api)).
 - **Commands are not repeated automatically.** HTTP 202 means the vehicle accepted the command, not that it was executed; confirmation follows with a later update.
 - **A new climate temperature** is sent with a start command (it also starts the air conditioning when it is off) and needs the same value twice within 60 seconds (Home Assistant cannot show a confirmation dialog for entity actions). An automation must call the action twice.
@@ -507,7 +507,7 @@ More ideas: start the air conditioning before a departure time, set the charge l
 - **Reauthentication required / HTTP 401 or 403:** the key expired, was revoked or does not cover this VIN. Enter a new key in the reauthentication dialog.
 - **Commands are refused with "No quota":** not enough requests are left until the quota resets. Lower *Regular updates per hour*, stop other clients of the API for this vehicle, or use the official Škoda app.
 - **Repair "API key expires soon" or "API key expired":** create a new key in the MyŠkoda app (Profile → Smart home) and enter it with Reconfigure (or in the reauthentication dialog once the old key no longer works). The message disappears when the new key is in use.
-- **Repair "no quota for commands":** you set 19 or 20 regular updates per hour; lower the value to get a reserve for commands.
+- **Repair "no quota for commands":** you set (almost) as many regular updates per hour as the quota allows (49 or 50 with a quota of 50); lower the value to get a reserve for commands.
 - **Command rejected with `vehicle-not-accepting-requests`:** the vehicle limits how often it takes commands (or its battery is low). Try again later.
 - **Data does not change:** check the *API access* switch, the *Quota remaining* and *Last update* sensors (Diagnostic) and Settings → System → Logs (filter `skoda_api_ha`).
 - **Values become unknown or commands are rejected after a while:** check in the MyŠkoda app whether your Škoda Connect services are still active.

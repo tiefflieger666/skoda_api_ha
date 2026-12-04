@@ -360,6 +360,52 @@ async def test_options_flow(
     assert aioclient_mock.call_count == calls_after_setup
 
 
+def _polls_max(result: dict) -> int:
+    """Return the maximum of the polls per hour field of an options form."""
+    for key, selector in result["data_schema"].schema.items():
+        if key == CONF_POLLS_PER_HOUR:
+            return int(selector.config["max"])
+    raise AssertionError("no polls per hour field")
+
+
+@pytest.mark.parametrize(("limit", "expected"), [("50", 50), ("20", 20)])
+async def test_options_flow_polls_max_follows_quota(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    limit: str,
+    expected: int,
+) -> None:
+    """The maximum of regular updates is the quota from RateLimit-Limit."""
+    aioclient_mock.get(
+        VEHICLE_URL,
+        json=vehicle_body(),
+        headers={**QUOTA_HEADERS, "RateLimit-Limit": limit},
+    )
+    with patch("custom_components.skoda_api_ha.PLATFORMS", []):
+        await setup_integration(hass, config_entry)
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert _polls_max(result) == expected
+    assert result["description_placeholders"]["limit"] == limit
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_POLLS_PER_HOUR: float(expected)}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_POLLS_PER_HOUR] == expected
+
+
+async def test_options_flow_polls_max_without_quota(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """Not loaded (quota unknown): the maximum is the default quota of 50."""
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert _polls_max(result) == 50
+
+
 POWER_ENTITY = "sensor.wallbox_power"
 
 

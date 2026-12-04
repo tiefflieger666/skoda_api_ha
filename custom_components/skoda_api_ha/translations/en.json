@@ -68,7 +68,7 @@
         },
         "data_description": {
           "device_name_source": "Changes only the display names. Entity IDs and unique IDs stay the same.",
-          "polls_per_hour": "0 to 20. Default 12 (every 5 minutes), which leaves 8 requests per hour for commands and manual refreshes. 0: no regular updates (only the refresh button and commands). The quota is 20 requests per hour per vehicle and is shared with every other app or tool that uses the API for this vehicle. From 19 per hour there is no quota left for commands.",
+          "polls_per_hour": "0 to {max_polls}. Default 12 (every 5 minutes). 0: no regular updates (only the refresh button and commands). The quota is {limit} requests per hour per vehicle (as reported by the Škoda API) and is shared with every other app or tool that uses the API for this vehicle. A reserve of a third of the quota (at least 8 requests per hour) for commands and manual refreshes is kept while the regular updates leave room for it; close to the quota no requests are left for commands.",
           "confirm_get": "Send one extra request after a command to confirm it. It is skipped when the quota reserve would run out; the next regular update (or the charger power sensor, if set) confirms the command instead.",
           "charger_power_entity": "Only if you have one: a sensor with the current power of your own charger (wallbox), in W. It confirms the start and stop of charging faster and without extra requests. Leave empty otherwise; commands are then confirmed by the Škoda API (next regular update).",
           "charger_active_w": "Only with a charger power sensor. Start of charging is confirmed when the charger delivers at least this power for 20 seconds. Default 500 W. Choose a value your charger reliably exceeds while charging.",
@@ -719,7 +719,7 @@
     },
     "no_command_quota": {
       "title": "No API quota left for commands",
-      "description": "With {polls} regular updates per hour, the hourly quota of the vehicle (20 requests per VIN) leaves no reserve for commands and manual refreshes. Commands are refused (stop charging only if a request is left). Choose fewer regular updates under Settings → Devices & services → Škoda API → Configure to use commands again."
+      "description": "With {polls} regular updates per hour, the hourly quota of the vehicle ({limit} requests per VIN) leaves no reserve for commands and manual refreshes. Commands are refused (stop charging only if a request is left). Choose fewer regular updates under Settings → Devices & services → Škoda API → Configure to use commands again."
     },
     "key_expiring": {
       "title": "Škoda API key expires soon ({name})",
