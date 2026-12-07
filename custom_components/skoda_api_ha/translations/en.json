@@ -97,6 +97,15 @@
       "range": {
         "name": "Range"
       },
+      "fuel_level": {
+        "name": "Fuel level"
+      },
+      "total_range": {
+        "name": "Total range"
+      },
+      "adblue_range": {
+        "name": "AdBlue range"
+      },
       "odometer": {
         "name": "Odometer"
       },
@@ -171,6 +180,9 @@
       },
       "odometer_captured_at": {
         "name": "Odometer captured at"
+      },
+      "fuel_captured_at": {
+        "name": "Fuel status captured at"
       },
       "parking_position_captured_at": {
         "name": "Parking position captured at"

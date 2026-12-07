@@ -97,6 +97,15 @@
       "range": {
         "name": "Reichweite"
       },
+      "fuel_level": {
+        "name": "Kraftstoffstand"
+      },
+      "total_range": {
+        "name": "Gesamtreichweite"
+      },
+      "adblue_range": {
+        "name": "AdBlue-Reichweite"
+      },
       "odometer": {
         "name": "Kilometerstand"
       },
@@ -171,6 +180,9 @@
       },
       "odometer_captured_at": {
         "name": "Kilometerstand erfasst um"
+      },
+      "fuel_captured_at": {
+        "name": "Kraftstoffstatus erfasst um"
       },
       "parking_position_captured_at": {
         "name": "Parkposition erfasst um"

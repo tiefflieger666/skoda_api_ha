@@ -21,7 +21,7 @@ Custom integration for [Home Assistant](https://www.home-assistant.io/) based on
 [Features](#features) · [Supported vehicles](#supported-vehicles) · [Requirements](#requirements) · [Installation](#installation) · [Configuration](#configuration) · [Entities](#entities) · [API quota and polling](#api-quota-and-polling) · [Commands](#commands) · [Examples](#examples) · [Languages](#languages) · [Limitations](#limitations) · [Troubleshooting](#troubleshooting) · [Removal](#removal) · [Security](#security) · [License](#license)
 
 ## Features
-- **Vehicle data:** battery, range, odometer, charging (state, power, rate, time, limit, profile), climate, doors, windows, locks, lights, parking position (map) and a picture of the vehicle. See [Entities](#entities).
+- **Vehicle data:** battery, range, fuel level and AdBlue range (combustion and hybrid vehicles), odometer, charging (state, power, rate, time, limit, profile), climate, doors, windows, locks, lights, parking position (map) and a picture of the vehicle. See [Entities](#entities).
 - **Controls:** start and stop charging, air conditioning with target temperature, auxiliary heating (with the S-PIN, untested), charge mode, charge limit, reduced or maximum charging current and the charging profile of the current location (reduced current, target and minimum charge, cable unlock, preferred charging times). Only the operations your vehicle supports are created.
 - **Quota aware:** the API allows 50 requests per hour per vehicle (20 until December 2026). The integration reads the quota from the `RateLimit-Limit` header, plans every request from the quota headers, keeps a reserve for commands and always leaves one request unused, except for stopping charging (see [API quota and polling](#api-quota-and-polling)). A restart of Home Assistant uses no request.
 - **Reliable commands:** each command is sent exactly once and shown as *pending* (hourglass icon) until a later update confirms it. Start and stop of charging can also be confirmed by your own charger power sensor, without any extra request.
@@ -34,7 +34,7 @@ Home Assistant 2026.11 includes a built-in [Škoda](https://www.home-assistant.i
 ## Supported vehicles
 Vehicles that are available in the MyŠkoda app with an active **Škoda Connect** service. **Available sensors depend on the vehicle's model, powertrain, equipment, and the validity of Škoda Connect licenses.** The integration creates only the entities for data the API reports for your vehicle, and only the controls for operations it lists for your vehicle. When a Škoda Connect service expires, the related values are no longer reported (renew the service in the Škoda Connect Shop).
 
-Developed and tested on the Škoda Elroq (electric). Other models, including combustion and plug-in hybrid vehicles, are untested; fuel values are not supported yet. Reports with the diagnostics download are welcome.
+Developed and tested on the Škoda Elroq (electric). Fuel level, total range and AdBlue range are read from the API data of a Škoda Karoq (diesel). Other models, including plug-in hybrid vehicles, are untested. Reports with the diagnostics download are welcome.
 
 ## Requirements
 - Home Assistant **2026.10** or newer.
@@ -69,6 +69,8 @@ Settings → Devices & services → Add integration → **Škoda API**.
 | Charger power sensor (optional) | Only if you have one: a Home Assistant sensor with the current power of your own charger (wallbox) in W. It confirms the start and stop of charging faster and without extra requests. Leave it empty if you have no such sensor; everything works without it, and commands are then confirmed by the Škoda API (next regular update). |
 
 Checking the key uses one request from the hourly API quota of the vehicle.
+
+**More vehicles:** add the integration again for each vehicle, with that vehicle's own API key and VIN. Every vehicle is its own entry with its own device, options and API quota.
 
 ### Options
 | Option | Default | Description |
@@ -142,6 +144,9 @@ Entities are created only for the parts of the API answer the vehicle supports. 
 |---|---|---|---|
 | Battery | `battery_level` | `charging.status.battery.stateOfChargeInPercent` | % |
 | Range | `range` | `charging.status.battery.remainingCruisingRangeInMeters` | shown in km |
+| Fuel level | `fuel_level` | `fuelStatus.primaryEngineRange.currentFuelLevelInPercent` (or `secondaryEngineRange`, whichever burns fuel) | %; only for vehicles with a combustion engine |
+| Total range | `total_range` | `fuelStatus.totalRangeInKm` | km; only for vehicles with a combustion engine (for a hybrid: fuel and battery together) |
+| AdBlue range | `adblue_range` | `fuelStatus.adBlueRange` | km; only for diesel vehicles that report it |
 | Odometer | `odometer` | `odometer.mileageInKm` | km |
 | Charging state | `charging_state` | `charging.status.state` | Connect cable, Charging, Conserving, Ready for charging, Discharging, Charging interrupted, Charging error. Attribute `error_reason`: `charging.status.chargingErrorReason` in lower case (for example `no_grid_voltage`), only with Charging error |
 | Charge type | `charge_type` | `charging.status.chargeType` | AC, DC, Off |
@@ -157,7 +162,7 @@ Entities are created only for the parts of the API answer the vehicle supports. 
 | Charging profile | `charging_profile` | `chargingProfiles.currentVehiclePositionProfile.name` | profile at the current location |
 | Next charging time | `next_charging_time` | `chargingProfiles.currentVehiclePositionProfile.nextChargingTime` | HH:mm, vehicle time |
 | Parking address | `parking_address` | `parkingPosition.formattedAddress` | **disabled by default** (private data) |
-| … captured at (6×) | `status_captured_at`, `odometer_captured_at`, `parking_position_captured_at`, `climate_captured_at`, `charging_captured_at`, `charging_profiles_captured_at` | `carCapturedTimestamp` of each part | diagnostic, **disabled by default** |
+| … captured at (7×) | `status_captured_at`, `odometer_captured_at`, `fuel_captured_at`, `parking_position_captured_at`, `climate_captured_at`, `charging_captured_at`, `charging_profiles_captured_at` | `carCapturedTimestamp` of each part | diagnostic, **disabled by default** |
 
 </details>
 
