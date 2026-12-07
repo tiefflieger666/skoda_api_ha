@@ -4,6 +4,15 @@
       "range": {
         "default": "mdi:car-electric"
       },
+      "fuel_level": {
+        "default": "mdi:gas-station"
+      },
+      "total_range": {
+        "default": "mdi:map-marker-distance"
+      },
+      "adblue_range": {
+        "default": "mdi:water"
+      },
       "odometer": {
         "default": "mdi:counter"
       },
@@ -66,6 +75,9 @@
         "default": "mdi:clock-check-outline"
       },
       "odometer_captured_at": {
+        "default": "mdi:clock-check-outline"
+      },
+      "fuel_captured_at": {
         "default": "mdi:clock-check-outline"
       },
       "parking_position_captured_at": {

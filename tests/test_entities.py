@@ -22,6 +22,7 @@ from custom_components.skoda_api_ha.entity import (
     section_supported,
     timestamp,
 )
+from custom_components.skoda_api_ha.sensor import _fuel_level
 
 from .conftest import setup_integration
 from .const import QUOTA_HEADERS, VEHICLE_URL, VIN, full_vehicle
@@ -176,6 +177,85 @@ async def test_only_reported_sections(
     assert hass.states.get(f"sensor.{ENTITY_PREFIX}_charging_profile") is None
     assert hass.states.get(f"sensor.{ENTITY_PREFIX}_battery").state == STATE_UNKNOWN
     assert hass.states.get(f"sensor.{ENTITY_PREFIX}_odometer").state == "12345"
+
+
+def _diesel_vehicle() -> dict[str, Any]:
+    """Combustion vehicle: fuelStatus instead of charging (API 1.3.0 shape)."""
+    vehicle = full_vehicle()
+    for section in ("charging", "airConditioning", "chargingProfiles"):
+        del vehicle[section]
+    vehicle["fuelStatus"] = {
+        "carType": "DIESEL",
+        "adBlueRange": 7500,
+        "totalRangeInKm": 310,
+        "primaryEngineRange": {
+            "engineType": "DIESEL",
+            "currentFuelLevelInPercent": 48,
+            "currentSoCInPercent": 48,
+            "remainingRangeInKm": 310,
+        },
+        "carCapturedTimestamp": "2026-11-23T09:55:00Z",
+    }
+    vehicle["operations"] = []
+    return vehicle
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_combustion_vehicle_fuel_sensors(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """A diesel gets fuel level, total and AdBlue range, but no battery sensors."""
+    await _setup(hass, aioclient_mock, config_entry, _body(_diesel_vehicle()))
+
+    fuel = hass.states.get(f"sensor.{ENTITY_PREFIX}_fuel_level")
+    assert fuel.state == "48"
+    assert fuel.attributes["unit_of_measurement"] == "%"
+    total = hass.states.get(f"sensor.{ENTITY_PREFIX}_total_range")
+    assert total.state == "310"
+    assert total.attributes["unit_of_measurement"] == "km"
+    assert hass.states.get(f"sensor.{ENTITY_PREFIX}_adblue_range").state == "7500"
+    assert (
+        hass.states.get(f"sensor.{ENTITY_PREFIX}_fuel_status_captured_at").state
+        == "2026-11-23T09:55:00+00:00"
+    )
+    assert hass.states.get(f"sensor.{ENTITY_PREFIX}_battery") is None
+    assert hass.states.get(f"sensor.{ENTITY_PREFIX}_range") is None
+
+
+async def test_electric_vehicle_has_no_fuel_sensors(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """Without fuelStatus no fuel sensors are created."""
+    await _setup(hass, aioclient_mock, config_entry, _body(full_vehicle()))
+
+    assert hass.states.get(f"sensor.{ENTITY_PREFIX}_fuel_level") is None
+    assert hass.states.get(f"sensor.{ENTITY_PREFIX}_total_range") is None
+    assert hass.states.get(f"sensor.{ENTITY_PREFIX}_adblue_range") is None
+
+
+def test_fuel_level_of_the_engine_that_burns_fuel() -> None:
+    """A hybrid may report the electric engine first; fuel comes from the other."""
+    hybrid = {
+        "fuelStatus": {
+            "primaryEngineRange": {
+                "engineType": "ELECTRIC",
+                "currentSoCInPercent": 80,
+                "currentFuelLevelInPercent": 80,
+            },
+            "secondaryEngineRange": {
+                "engineType": "GASOLINE",
+                "currentFuelLevelInPercent": 35,
+            },
+        }
+    }
+    assert _fuel_level(hybrid) == 35
+    electric = {"fuelStatus": {"primaryEngineRange": {"engineType": "ELECTRIC"}}}
+    assert _fuel_level(electric) is None
+    assert _fuel_level(None) is None
 
 
 async def test_unavailable_after_failed_update(

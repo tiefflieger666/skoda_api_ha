@@ -96,11 +96,37 @@ def _error_reason(vehicle: dict | None) -> str | None:
     return reason.strip().lower() or None if isinstance(reason, str) else None
 
 
+# EngineRange.engineType values that burn fuel (Swagger 1.3.0).
+FUEL_ENGINES = frozenset({"GASOLINE", "DIESEL", "CNG", "LPG"})
+
+
+def _fuel_engine(vehicle: dict | None) -> dict[str, Any] | None:
+    """Return the EngineRange that burns fuel: the primary one, else the secondary.
+
+    A plug-in hybrid may report the electric engine as primary, so both are
+    checked; an electric-only vehicle has none.
+    """
+    for key in ("primaryEngineRange", "secondaryEngineRange"):
+        engine = path(vehicle, "fuelStatus", key)
+        if (
+            isinstance(engine, dict)
+            and str(engine.get("engineType", "")).upper() in FUEL_ENGINES
+        ):
+            return engine
+    return None
+
+
+def _fuel_level(vehicle: dict | None) -> float | None:
+    """``currentFuelLevelInPercent`` of the engine that burns fuel."""
+    return number(_fuel_engine(vehicle), "currentFuelLevelInPercent")
+
+
 def _captured(section: str) -> SkodaSensorEntityDescription:
     """Diagnostic: when the vehicle captured the data of one section."""
     key = {
         "status": "status",
         "odometer": "odometer",
+        "fuelStatus": "fuel",
         "parkingPosition": "parking_position",
         "airConditioning": "climate",
         "charging": "charging",
@@ -141,6 +167,35 @@ SENSORS: tuple[SkodaSensorEntityDescription, ...] = (
         value_fn=lambda v: number(
             v, "charging", "status", "battery", "remainingCruisingRangeInMeters"
         ),
+    ),
+    # fuelStatus: only vehicles with a combustion engine report it.
+    SkodaSensorEntityDescription(
+        key="fuel_level",
+        translation_key="fuel_level",
+        section="fuelStatus",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_fuel_level,
+    ),
+    SkodaSensorEntityDescription(
+        key="total_range",
+        translation_key="total_range",
+        section="fuelStatus",
+        device_class=SensorDeviceClass.DISTANCE,
+        native_unit_of_measurement=UnitOfLength.KILOMETERS,
+        suggested_display_precision=0,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda v: number(v, "fuelStatus", "totalRangeInKm"),
+    ),
+    SkodaSensorEntityDescription(
+        key="adblue_range",
+        translation_key="adblue_range",
+        section="fuelStatus",
+        device_class=SensorDeviceClass.DISTANCE,
+        native_unit_of_measurement=UnitOfLength.KILOMETERS,
+        suggested_display_precision=0,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda v: number(v, "fuelStatus", "adBlueRange"),
     ),
     SkodaSensorEntityDescription(
         key="odometer",
@@ -276,6 +331,7 @@ SENSORS: tuple[SkodaSensorEntityDescription, ...] = (
         for section in (
             "status",
             "odometer",
+            "fuelStatus",
             "parkingPosition",
             "airConditioning",
             "charging",
