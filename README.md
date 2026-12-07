@@ -160,6 +160,7 @@ Entities are created only for the parts of the API answer the vehicle supports. 
 | Maximum charging current | `max_charge_current` | `charging.settings.maxChargeCurrentAcAmpere` | A |
 | Climate state | `climate_state` | `airConditioning.state` | Off, Cooling, Heating, Auxiliary heating, Ventilation, Completed |
 | Auxiliary heating state | `aux_heating_state` | `auxiliaryHeating.state` | Off, Preheating, Auxiliary heating, Ventilation; only for vehicles with an auxiliary heater |
+| Auxiliary heating ends at | `aux_heating_ends_at` | `auxiliaryHeating.carCapturedTimestamp` + `durationInSeconds` | timestamp, only while the heater runs (empty when off); as exact as the last update. Only for vehicles with an auxiliary heater |
 | Climate target reached at | `climate_target_reached_at` | `airConditioning.estimatedReachOfTargetTemperatureAt` | timestamp |
 | Charging profile | `charging_profile` | `chargingProfiles.currentVehiclePositionProfile.name` | profile at the current location |
 | Next charging time | `next_charging_time` | `chargingProfiles.currentVehiclePositionProfile.nextChargingTime` | HH:mm, vehicle time |

@@ -22,7 +22,7 @@ from custom_components.skoda_api_ha.entity import (
     section_supported,
     timestamp,
 )
-from custom_components.skoda_api_ha.sensor import _fuel_level
+from custom_components.skoda_api_ha.sensor import _aux_heating_ends_at, _fuel_level
 
 from .conftest import setup_integration
 from .const import QUOTA_HEADERS, VEHICLE_URL, VIN, full_vehicle
@@ -391,3 +391,22 @@ async def test_charging_buttons_disabled_by_default(
         "start_charging": True,
         "stop_charging": True,
     }
+
+
+def test_aux_heating_ends_at() -> None:
+    """End = captured + duration while the heater runs; None while it is off."""
+    running = {
+        "auxiliaryHeating": {
+            "state": "HEATING_AUXILIARY",
+            "durationInSeconds": 1800,
+            "carCapturedTimestamp": "2026-12-07T07:00:00Z",
+        }
+    }
+    ends = _aux_heating_ends_at(running)
+    assert ends is not None
+    assert ends.isoformat() == "2026-12-07T07:30:00+00:00"
+    off = {"auxiliaryHeating": {**running["auxiliaryHeating"], "state": "OFF"}}
+    assert _aux_heating_ends_at(off) is None
+    no_duration = {"auxiliaryHeating": {"state": "PREHEATING"}}
+    assert _aux_heating_ends_at(no_duration) is None
+    assert _aux_heating_ends_at(None) is None
