@@ -11,6 +11,11 @@ from homeassistant.const import CONF_API_KEY
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.skoda_api_ha.const import (
+    CONF_ALERT_CRITICAL,
+    CONF_ALERT_DELAY,
+    CONF_ALERT_SAFE_ZONES,
+    CONF_ALERT_TARGETS,
+    CONF_ALERT_WINDOWS,
     CONF_API_ENABLED,
     CONF_API_KEY_CANDIDATE,
     CONF_CHARGER_ACTIVE_W,
@@ -340,6 +345,12 @@ async def test_options_flow(
         CONF_KEY_EXPIRY_WARNING: True,
         # The API switch is not a field of the form; its state is kept.
         CONF_API_ENABLED: True,
+        # Parking alert: off (no recipient), defaults kept.
+        CONF_ALERT_TARGETS: [],
+        CONF_ALERT_DELAY: 5,
+        CONF_ALERT_WINDOWS: True,
+        CONF_ALERT_CRITICAL: True,
+        CONF_ALERT_SAFE_ZONES: [],
     }
     coordinator = config_entry.runtime_data.coordinator
     # Replanned in place from the stored quota state, without a request.
@@ -598,3 +609,54 @@ async def test_options_flow_set_change_and_clear_spin(
     assert CONF_SPIN not in config_entry.data
     assert config_entry.runtime_data.coordinator.spin is None
     assert aioclient_mock.call_count == calls_after_setup
+
+
+async def test_options_parking_alert_section(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """The parking alert section is stored as flat options and shown again."""
+    aioclient_mock.get(VEHICLE_URL, json=vehicle_body(), headers=QUOTA_HEADERS)
+    with patch("custom_components.skoda_api_ha.PLATFORMS", []):
+        await setup_integration(hass, config_entry)
+    hass.services.async_register("notify", "mobile_app_phone", lambda _call: None)
+    hass.services.async_register("notify", "send_message", lambda _call: None)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_DEVICE_NAME_SOURCE: NAME_SOURCE_VEHICLE_NAME,
+            CONF_POLLS_PER_HOUR: 12,
+            CONF_CONFIRM_GET: False,
+            "parking_alert": {
+                CONF_ALERT_TARGETS: ["notify.mobile_app_phone"],
+                CONF_ALERT_DELAY: 15.0,
+                CONF_ALERT_WINDOWS: False,
+                CONF_ALERT_CRITICAL: False,
+                CONF_ALERT_SAFE_ZONES: ["zone.home"],
+            },
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    options = config_entry.options
+    assert options[CONF_ALERT_TARGETS] == ["notify.mobile_app_phone"]
+    assert options[CONF_ALERT_DELAY] == 15
+    assert options[CONF_ALERT_WINDOWS] is False
+    assert options[CONF_ALERT_CRITICAL] is False
+    assert options[CONF_ALERT_SAFE_ZONES] == ["zone.home"]
+    assert "parking_alert" not in options
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    section = next(
+        value
+        for key, value in result["data_schema"].schema.items()
+        if key == "parking_alert"
+    )
+    fields = {str(key): key for key in section.schema.schema}
+    assert fields[CONF_ALERT_TARGETS].description == {
+        "suggested_value": ["notify.mobile_app_phone"]
+    }
+    selector = section.schema.schema[fields[CONF_ALERT_TARGETS]]
+    assert selector.config["options"] == ["notify.mobile_app_phone"]
+    assert section.options == {"collapsed": False}

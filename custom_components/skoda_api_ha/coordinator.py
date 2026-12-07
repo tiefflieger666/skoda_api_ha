@@ -80,6 +80,7 @@ from .const import (
     LOGGER,
 )
 from .key_change import CandidateOutcome, judge_candidate, key_expiry_warning_at
+from .profiles import ProfileTracker
 from .quota import (
     DEFAULT_LIMIT,
     GOLDEN_RESERVE,
@@ -255,6 +256,8 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         self._unsub_confirm_get: CALLBACK_TYPE | None = None
         # Timer for the next change of the key expiry warning.
         self._unsub_key_expiry: CALLBACK_TYPE | None = None
+        # Saved charging profiles that have their own entities.
+        self.profile_tracker = ProfileTracker()
 
     @property
     def polls_per_hour(self) -> int:
@@ -528,12 +531,23 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
         else:
             self._reject_candidate(outcome)
 
-    def _take_get_quota(self, started: datetime, quota: QuotaInfo) -> None:
-        """Take the quota headers of a GET; recheck the warning on a new limit."""
+    def _take_get_quota(
+        self, started: datetime, quota: QuotaInfo, *, extra: bool = False
+    ) -> None:
+        """Take the quota headers of a successful GET.
+
+        A new limit rechecks the "no quota for commands" warning. An extra
+        GET (refresh, confirmation) brings the same fresh data as the regular
+        GET, so while regular GETs run it counts as one: the next regular GET
+        follows one interval after it and the reserve stays whole
+        (user 2026-12-03).
+        """
         previous_limit = self.quota_state.limit
         self.quota_state = self.quota_state.with_response(
             started, quota.limit, quota.remaining, quota.reset_at
         )
+        if extra and self.regular_polling:
+            self.quota_state = self.quota_state.with_extra_as_regular(started)
         if self.quota_state.limit != previous_limit:
             # The quota decides whether the polling leaves room for commands.
             self._update_quota_issue()
@@ -611,7 +625,7 @@ class SkodaDataUpdateCoordinator(DataUpdateCoordinator[VehicleResponse]):
             ) from err
 
         quota = response.quota
-        self._take_get_quota(started, quota)
+        self._take_get_quota(started, quota, extra=extra)
         self.last_success_at = dt_util.utcnow()
         if candidate:
             self._finish_candidate(candidate, response)

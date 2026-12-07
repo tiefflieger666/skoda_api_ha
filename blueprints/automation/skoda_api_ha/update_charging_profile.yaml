@@ -1,0 +1,154 @@
+blueprint:
+  name: Škoda charging profile – change with safeguards
+  description: >-
+    Changes settings of one charging profile of the Škoda API integration
+    when your trigger fires and your conditions hold, for slow, rare changes
+    (time of day, season, electricity tariff). One change costs one request
+    of the 50 per hour. It is only sent while enough requests are left and no
+    profile change waits for confirmation; after a change, new triggers are
+    ignored for the pause. Not made to follow solar surplus minute by minute.
+    Fields left at "do not change" (or 0) stay as they are.
+  domain: automation
+  source_url: https://github.com/tiefflieger666/skoda_api_ha/blob/main/blueprints/automation/skoda_api_ha/update_charging_profile.yaml
+  input:
+    when:
+      name: Triggers
+      description: When to change the profile.
+      selector:
+        trigger:
+    only_if:
+      name: Conditions
+      description: Optional extra conditions.
+      default: []
+      selector:
+        condition:
+    profile:
+      name: Charging profile
+      description: >-
+        Any control of the profile to change, for example "Home target
+        charge" (a saved profile) or "Profile target charge" (the profile of
+        the current location).
+      selector:
+        entity:
+          filter:
+            - integration: skoda_api_ha
+              domain:
+                - number
+                - switch
+                - time
+    target_soc:
+      name: Target charge
+      description: 0 = do not change.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 10
+          unit_of_measurement: "%"
+    min_soc:
+      name: Minimum charge
+      description: -1 = do not change.
+      default: -1
+      selector:
+        number:
+          min: -1
+          max: 50
+          step: 1
+          unit_of_measurement: "%"
+    reduced_current:
+      name: Charging current
+      default: keep
+      selector:
+        select:
+          options:
+            - label: Do not change
+              value: keep
+            - label: Reduced
+              value: "on"
+            - label: Maximum
+              value: "off"
+    unlock_cable:
+      name: Unlock cable when charged
+      default: keep
+      selector:
+        select:
+          options:
+            - label: Do not change
+              value: keep
+            - label: "On"
+              value: "on"
+            - label: "Off"
+              value: "off"
+    quota_sensor:
+      name: Quota remaining sensor
+      description: The sensor "Quota remaining" of the vehicle (diagnostic).
+      selector:
+        entity:
+          filter:
+            - integration: skoda_api_ha
+              domain: sensor
+    min_remaining:
+      name: Minimum requests left
+      description: Do not send when fewer requests are left in this hour.
+      default: 6
+      selector:
+        number:
+          min: 2
+          max: 20
+          step: 1
+    pause:
+      name: Pause after a change
+      description: New triggers are ignored for this long after a change.
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 240
+          step: 5
+          unit_of_measurement: min
+
+mode: single
+max_exceeded: silent
+
+variables:
+  profile: !input profile
+  target_soc: !input target_soc
+  min_soc: !input min_soc
+  reduced_current: !input reduced_current
+  unlock_cable: !input unlock_cable
+  quota_sensor: !input quota_sensor
+  min_remaining: !input min_remaining
+  changes: >-
+    {% set ns = namespace(d={}) %}
+    {% if target_soc | int(0) > 0 %}{% set ns.d = dict(ns.d, target_soc=target_soc | int) %}{% endif %}
+    {% if min_soc | int(-1) >= 0 %}{% set ns.d = dict(ns.d, min_soc=min_soc | int) %}{% endif %}
+    {% if reduced_current != 'keep' %}{% set ns.d = dict(ns.d, reduced_current=(reduced_current == 'on')) %}{% endif %}
+    {% if unlock_cable != 'keep' %}{% set ns.d = dict(ns.d, unlock_cable=(unlock_cable == 'on')) %}{% endif %}
+    {{ ns.d }}
+
+triggers: !input when
+
+conditions:
+  - condition: and
+    conditions: !input only_if
+  - condition: template
+    alias: Something to change
+    value_template: "{{ changes | count > 0 }}"
+  - condition: template
+    alias: The profile is reported and the API is on
+    value_template: "{{ states(profile) not in ['unavailable', 'unknown'] }}"
+  - condition: template
+    alias: No profile change waits for confirmation
+    value_template: "{{ state_attr(profile, 'pending') is none }}"
+  - condition: template
+    alias: Enough requests left
+    value_template: "{{ states(quota_sensor) | int(0) >= min_remaining | int }}"
+
+actions:
+  - action: skoda_api_ha.update_charging_profile
+    target:
+      entity_id: "{{ profile }}"
+    data: "{{ changes }}"
+  - delay:
+      minutes: !input pause

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -11,6 +11,8 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntityDescription,
 )
 
+from . import parking
+from .const import CONF_ALERT_WINDOWS
 from .entity import (
     SkodaEntity,
     SkodaEntityDescription,
@@ -19,6 +21,7 @@ from .entity import (
     mapped,
     supported_descriptions,
 )
+from .parking_alert import alert_options
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -166,10 +169,61 @@ async def async_setup_entry(
 ) -> None:
     """Add the binary sensors of the sections the vehicle reports."""
     coordinator = entry.runtime_data.coordinator
-    async_add_entities(
+    entities: list[BinarySensorEntity] = [
         SkodaBinarySensor(coordinator, description)
         for description in supported_descriptions(coordinator, BINARY_SENSORS)
-    )
+    ]
+    if supported_descriptions(coordinator, (PARKED_UNSECURED,)) and (
+        supported_descriptions(coordinator, (PARKED_UNSECURED_STATUS,))
+    ):
+        entities.append(SkodaParkedUnsecured(coordinator, PARKED_UNSECURED))
+    async_add_entities(entities)
+
+
+PARKED_UNSECURED = SkodaEntityDescription(
+    key="parked_unsecured",
+    translation_key="parked_unsecured",
+    section="parkingPosition",
+    device_class=BinarySensorDeviceClass.SAFETY,
+)
+# Only to check that the status section exists as well.
+PARKED_UNSECURED_STATUS = SkodaEntityDescription(
+    key="parked_unsecured", section="status"
+)
+
+
+class SkodaParkedUnsecured(SkodaEntity, BinarySensorEntity):
+    """On (unsafe) while the vehicle is parked but not secured.
+
+    The same rule as the parking alert (``parking.py``), without the delay.
+    ``reasons`` lists why. Only an unknown lock state: unknown.
+    """
+
+    def _reasons(self) -> list[str] | None:
+        vehicle = self.vehicle
+        if vehicle is None:
+            return None
+        if not parking.is_parked(vehicle):
+            return []
+        options = alert_options(dict(self.coordinator.config_entry.options))
+        return parking.unsecured_reasons(
+            vehicle, check_windows=options[CONF_ALERT_WINDOWS]
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        """Parked and not secured."""
+        reasons = self._reasons()
+        if reasons is None:
+            return None
+        if reasons and not parking.is_critical(reasons):
+            return None
+        return bool(reasons)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Why the vehicle is not secured."""
+        return {"reasons": self._reasons() or []}
 
 
 class SkodaBinarySensor(SkodaEntity, BinarySensorEntity):
