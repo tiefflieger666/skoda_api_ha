@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.time import TimeEntity, TimeEntityDescription
 from homeassistant.exceptions import ServiceValidationError
@@ -18,6 +18,7 @@ from .entity import (
     profile_value,
     supported_controls,
 )
+from .profiles import async_setup_profile_entities, profile_slots
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -64,6 +65,22 @@ async def async_setup_entry(
         for description in supported_controls(coordinator, TIMES)
     )
 
+    def _profile_entities(profile: dict[str, Any]) -> list[SkodaChargingTime]:
+        slots = profile_slots(profile)
+        result = []
+        for description in TIMES:
+            if description.slot > slots:
+                continue
+            entity = SkodaChargingTime(coordinator, description)
+            # Preferred charging times of other profiles: off by default.
+            entity.bind_profile(profile, enabled=False)
+            result.append(entity)
+        return result
+
+    async_setup_profile_entities(
+        coordinator, entry, "time", async_add_entities, _profile_entities
+    )
+
 
 def _parse(value: str) -> time:
     hours, minutes = value.split(":")
@@ -86,7 +103,7 @@ class SkodaChargingTime(SkodaControlEntity, TimeEntity):
         self._pending_setting = self._setting
 
     def _window(self) -> list[str] | None:
-        value = profile_value(self.vehicle, self._setting)
+        value = profile_value(self.vehicle, self._setting, self._profile_id)
         return value.split("-") if isinstance(value, str) else None
 
     @property
@@ -111,6 +128,7 @@ class SkodaChargingTime(SkodaControlEntity, TimeEntity):
             (new, window[1]) if self.entity_description.start else (window[0], new)
         )
         setting = self._setting
+        profile_id = self._profile_id
         await self.async_send(
-            lambda v: commands.profile_setting(v, setting, f"{start}-{end}")
+            lambda v: commands.profile_setting(v, setting, f"{start}-{end}", profile_id)
         )

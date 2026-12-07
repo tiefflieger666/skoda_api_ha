@@ -75,6 +75,26 @@
           "charger_quiet_w": "Nur mit einem Leistungssensor der Wallbox. Der Ladestopp gilt als bestätigt, wenn die Leistung 20 Sekunden lang höchstens diesen Wert hat. Standard 10 W. Wähle einen Wert über der Standby-Leistung deiner Wallbox. Muss kleiner als die Ladeschwelle sein.",
           "key_expiry_warning": "Zeigt ab 7 Tagen vor Ablauf des API-Schlüssels eine Reparaturmeldung (Einstellungen → System → Reparaturen). Sie wird bei jedem Start geprüft und verschwindet von selbst, sobald ein neuer Schlüssel verwendet wird.",
           "spin": "Nur für Befehle nötig, die die Škoda API mit der S-PIN schützt (derzeit Standheizung). Die 4-stellige S-PIN, die Sie in der MyŠkoda-App festgelegt haben. Feld leeren, um sie zu entfernen."
+        },
+        "sections": {
+          "parking_alert": {
+            "name": "Parkwarnung",
+            "description": "Eine Benachrichtigung, wenn das Fahrzeug geparkt, aber nicht verriegelt ist oder Fenster offen sind. Braucht keine Anfragen: sie liest die regelmäßigen Aktualisierungen. Aus, solange kein Empfänger gewählt ist.",
+            "data": {
+              "alert_targets": "Benachrichtigen",
+              "alert_delay": "Verzögerung nach dem Parken (Minuten)",
+              "alert_windows": "Fenster prüfen",
+              "alert_critical": "Kritische Benachrichtigung",
+              "alert_safe_zones": "Sichere Zonen"
+            },
+            "data_description": {
+              "alert_targets": "Benachrichtigungsaktionen, die die Warnung erhalten, zum Beispiel notify.mobile_app_mein_handy. Leer: keine Warnung.",
+              "alert_delay": "Wie lange das Fahrzeug ungesichert bleiben darf, bevor die Warnung kommt (0–60, Standard 5). Der Zustand ist nur bei jeder Aktualisierung bekannt, daher kann die Warnung bis zu einem Aktualisierungsintervall später kommen.",
+              "alert_windows": "Offene Fenster (und Schiebedach) zählen auch. Für Fahrzeuge ohne elektrische Fensterheber ausschalten.",
+              "alert_critical": "Für die Companion App (notify.mobile_app_*): eine kritische Warnung, die auch im Stumm- und Fokusmodus ertönt (iOS) oder den Alarmkanal nutzt (Android). Aus: eine normale Benachrichtigung. Nie kritisch, wenn nur der Verriegelungsstatus unbekannt ist.",
+              "alert_safe_zones": "In diesen Zonen (zum Beispiel Werkstatt oder Waschanlage) ist die Warnung eine normale Benachrichtigung, nie kritisch."
+            }
+          }
         }
       }
     },
@@ -374,6 +394,9 @@
       },
       "climate_without_external_power": {
         "name": "Klimatisierung ohne externe Stromversorgung"
+      },
+      "parked_unsecured": {
+        "name": "Geparkt, nicht gesichert"
       }
     },
     "device_tracker": {
@@ -423,6 +446,12 @@
       },
       "profile_min_soc": {
         "name": "Profil Mindest-Ladestand"
+      },
+      "named_profile_target_soc": {
+        "name": "{profile} Ziel-Ladestand"
+      },
+      "named_profile_min_soc": {
+        "name": "{profile} Mindest-Ladestand"
       }
     },
     "switch": {
@@ -455,6 +484,24 @@
       },
       "aux_heating": {
         "name": "Standheizung"
+      },
+      "named_reduced_current": {
+        "name": "{profile} reduzierter Ladestrom"
+      },
+      "named_auto_unlock_plug": {
+        "name": "{profile} Ladekabel nach dem Laden entriegeln"
+      },
+      "named_charging_time_1": {
+        "name": "{profile} Ladezeit 1"
+      },
+      "named_charging_time_2": {
+        "name": "{profile} Ladezeit 2"
+      },
+      "named_charging_time_3": {
+        "name": "{profile} Ladezeit 3"
+      },
+      "named_charging_time_4": {
+        "name": "{profile} Ladezeit 4"
       }
     },
     "time": {
@@ -481,6 +528,30 @@
       },
       "charging_time_4_end": {
         "name": "Ladezeit 4 Ende"
+      },
+      "named_charging_time_1_start": {
+        "name": "{profile} Ladezeit 1 Beginn"
+      },
+      "named_charging_time_2_start": {
+        "name": "{profile} Ladezeit 2 Beginn"
+      },
+      "named_charging_time_3_start": {
+        "name": "{profile} Ladezeit 3 Beginn"
+      },
+      "named_charging_time_4_start": {
+        "name": "{profile} Ladezeit 4 Beginn"
+      },
+      "named_charging_time_1_end": {
+        "name": "{profile} Ladezeit 1 Ende"
+      },
+      "named_charging_time_2_end": {
+        "name": "{profile} Ladezeit 2 Ende"
+      },
+      "named_charging_time_3_end": {
+        "name": "{profile} Ladezeit 3 Ende"
+      },
+      "named_charging_time_4_end": {
+        "name": "{profile} Ladezeit 4 Ende"
       }
     },
     "image": {
@@ -522,6 +593,9 @@
     },
     "command_no_location_profile": {
       "message": "Das Fahrzeug steht nicht an einem Ort mit gespeichertem Ladeprofil."
+    },
+    "command_no_profile": {
+      "message": "Das Fahrzeug meldet dieses Ladeprofil nicht mehr. Es wurde eventuell in der MyŠkoda App gelöscht."
     },
     "command_profile_incomplete": {
       "message": "Das Ladeprofil in der letzten Aktualisierung ist unvollständig. Warte auf die nächste Aktualisierung."
@@ -582,6 +656,60 @@
     },
     "climate_temperature_confirm_start": {
       "message": "Die Klimatisierung ist aus. Die API kann eine Temperatur nur mit einem Start senden: {temperature} °C starten die Klimatisierung jetzt mit einer Anfrage aus dem API-Kontingent ({remaining} Anfragen übrig bis {reset}, davon {spare} frei für Befehle). Stelle innerhalb von {seconds} s erneut {temperature} °C ein, um sie zu starten."
+    },
+    "command_no_timer": {
+      "message": "Das Ladeprofil hat keine Abfahrtszeit {timer}."
+    },
+    "action_not_profile_entity": {
+      "message": "{entity_id} ist keine Ladeprofil-Steuerung der Škoda API Integration."
+    },
+    "action_one_profile": {
+      "message": "Wähle Steuerungen genau eines Ladeprofils eines Fahrzeugs."
+    },
+    "action_not_loaded": {
+      "message": "Die Škoda API Integration dieses Fahrzeugs ist nicht geladen."
+    },
+    "action_no_changes": {
+      "message": "Setze mindestens ein Feld, das geändert werden soll."
+    },
+    "parking_title": {
+      "message": "{name}: geparkt, nicht gesichert"
+    },
+    "parking_message": {
+      "message": "{name} ist {place} geparkt: {reasons}. Letzte Meldung des Fahrzeugs um {time}."
+    },
+    "parking_message_unknown": {
+      "message": "{name} ist {place} geparkt. Der Verriegelungsstatus ist unbekannt (letzte Meldung des Fahrzeugs um {time})."
+    },
+    "parking_place_zone": {
+      "message": "in {zone}"
+    },
+    "parking_place_address": {
+      "message": "bei {address}"
+    },
+    "parking_place_zone_address": {
+      "message": "in {zone} ({address})"
+    },
+    "parking_reason_unlocked": {
+      "message": "nicht verriegelt"
+    },
+    "parking_reason_doors_open": {
+      "message": "eine Tür ist offen"
+    },
+    "parking_reason_trunk_open": {
+      "message": "der Kofferraum ist offen"
+    },
+    "parking_reason_bonnet_open": {
+      "message": "die Motorhaube ist offen"
+    },
+    "parking_reason_windows_open": {
+      "message": "Fenster sind offen"
+    },
+    "parking_reason_sunroof_open": {
+      "message": "das Schiebedach ist offen"
+    },
+    "parking_reason_lock_unknown": {
+      "message": "Verriegelungsstatus unbekannt"
     }
   },
   "issues": {
@@ -612,6 +740,38 @@
     "key_expired": {
       "title": "Škoda API-Schlüssel abgelaufen ({name})",
       "description": "Der API-Schlüssel für {name} ist am {expires} abgelaufen. Erstelle in der MyŠkoda-App (Profil → Smart Home) einen neuen Schlüssel und gib ihn im Dialog zur erneuten Authentifizierung oder unter Einstellungen → Geräte & Dienste → Škoda API → ⋮ → Neu konfigurieren ein. Diese Meldung verschwindet, sobald der neue Schlüssel verwendet wird."
+    }
+  },
+  "services": {
+    "update_charging_profile": {
+      "name": "Ladeprofil ändern",
+      "description": "Ändert mehrere Einstellungen eines Ladeprofils mit einer Anfrage an die Škoda API. Nur die gesetzten Felder ändern sich; alles andere bleibt, wie es das Fahrzeug gemeldet hat.",
+      "fields": {
+        "target_soc": {
+          "name": "Ziel-Ladestand",
+          "description": "Bis zu diesem Stand laden (50–100 %, Schritte von 10)."
+        },
+        "min_soc": {
+          "name": "Mindest-Ladestand",
+          "description": "Darunter lädt das Fahrzeug sofort (0–50 %, Schritte von 10)."
+        },
+        "reduced_current": {
+          "name": "Reduzierter Ladestrom",
+          "description": "An: reduzierter Ladestrom, aus: maximal."
+        },
+        "unlock_cable": {
+          "name": "Ladekabel nach dem Laden entriegeln",
+          "description": "Das Ladekabel nach Ende des Ladens entriegeln."
+        },
+        "preferred_charging_times": {
+          "name": "Bevorzugte Ladezeiten",
+          "description": "Liste von Änderungen: number (1–4) und enabled, start, end (HH:MM). Beginn und Ende gehören zusammen."
+        },
+        "timers": {
+          "name": "Abfahrtszeiten",
+          "description": "Liste von Änderungen: number und enabled, time (HH:MM), days (wöchentlich) oder one_off_day (einmalig). Am Fahrzeug noch nicht getestet."
+        }
+      }
     }
   }
 }

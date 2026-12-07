@@ -1,0 +1,39 @@
+update_charging_profile:
+  target:
+    entity:
+      integration: skoda_api_ha
+      domain:
+        - number
+        - switch
+        - time
+  fields:
+    target_soc:
+      example: 80
+      selector:
+        number:
+          min: 50
+          max: 100
+          step: 10
+          unit_of_measurement: "%"
+    min_soc:
+      example: 20
+      selector:
+        number:
+          min: 0
+          max: 50
+          step: 10
+          unit_of_measurement: "%"
+    reduced_current:
+      selector:
+        boolean:
+    unlock_cable:
+      selector:
+        boolean:
+    preferred_charging_times:
+      example: '[{"number": 1, "enabled": true, "start": "22:00", "end": "06:00"}]'
+      selector:
+        object:
+    timers:
+      example: '[{"number": 1, "enabled": true, "time": "07:30", "days": ["monday", "friday"]}]'
+      selector:
+        object:

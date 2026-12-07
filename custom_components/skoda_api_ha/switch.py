@@ -19,6 +19,7 @@ from .entity import (
     profile_value,
     supported_controls,
 )
+from .profiles import async_setup_profile_entities, profile_slots
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -37,10 +38,12 @@ class SkodaSwitchDescription(SwitchEntityDescription, SkodaControlDescription):
     setting: str
     on: Any = True
     off: Any = False
+    # Preferred charging time number (1-4), None for other settings.
+    slot: int | None = None
 
 
 def _description(
-    key: str, setting: str, *, on: Any = True, off: Any = False
+    key: str, setting: str, *, on: Any = True, off: Any = False, slot: int | None = None
 ) -> SkodaSwitchDescription:
     return SkodaSwitchDescription(
         key=key,
@@ -51,6 +54,7 @@ def _description(
         setting=setting,
         on=on,
         off=off,
+        slot=slot,
     )
 
 
@@ -89,7 +93,7 @@ SWITCHES: tuple[SkodaSwitchDescription, ...] = (
     _description("reduced_current", "max_current", on="REDUCED", off="MAXIMUM"),
     _description("auto_unlock_plug", "auto_unlock", on="PERMANENT", off="OFF"),
     *(
-        _description(f"charging_time_{n}", f"time_{n}_enabled")
+        _description(f"charging_time_{n}", f"time_{n}_enabled", slot=n)
         for n in range(1, commands.PROFILE_SLOTS + 1)
     ),
 )
@@ -123,6 +127,23 @@ async def async_setup_entry(
         for description in supported_controls(coordinator, SWITCHES)
     )
     async_add_entities(entities)
+
+    def _profile_entities(profile: dict[str, Any]) -> list[SkodaProfileSwitch]:
+        slots = profile_slots(profile)
+        result = []
+        for description in SWITCHES:
+            slot = description.slot
+            if slot is not None and slot > slots:
+                continue
+            entity = SkodaProfileSwitch(coordinator, description)
+            # Preferred charging times of other profiles: off by default.
+            entity.bind_profile(profile, enabled=slot is None)
+            result.append(entity)
+        return result
+
+    async_setup_profile_entities(
+        coordinator, entry, "switch", async_add_entities, _profile_entities
+    )
 
 
 def _reduced_current_supported(coordinator: SkodaDataUpdateCoordinator) -> bool:
@@ -192,24 +213,27 @@ class SkodaProfileSwitch(SkodaControlEntity, SwitchEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """``pending``: on or off while a change of this setting waits."""
-        pending = self.coordinator.pending_command(CommandGroup.PROFILE)
-        if pending is None or pending.setting != self.entity_description.setting:
+        expected = self._pending_for_me(CommandGroup.PROFILE)
+        if expected is None:
             return {"pending": None}
-        return {
-            "pending": "on" if pending.expected == self.entity_description.on else "off"
-        }
+        return {"pending": "on" if expected == self.entity_description.on else "off"}
 
     @property
     def is_on(self) -> bool | None:
         """On, off or unknown from the last GET."""
-        value = profile_value(self.vehicle, self.entity_description.setting)
+        value = profile_value(
+            self.vehicle, self.entity_description.setting, self._profile_id
+        )
         if value is None:
             return None
         return value == self.entity_description.on
 
     async def _async_set(self, value: Any) -> None:
         setting = self.entity_description.setting
-        await self.async_send(lambda v: commands.profile_setting(v, setting, value))
+        profile_id = self._profile_id
+        await self.async_send(
+            lambda v: commands.profile_setting(v, setting, value, profile_id)
+        )
 
     async def async_turn_on(self, **_kwargs: Any) -> None:
         """Turn the setting on."""

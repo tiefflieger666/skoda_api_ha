@@ -18,11 +18,12 @@ Custom integration for [Home Assistant](https://www.home-assistant.io/) based on
 > **⚠️ Only 50 API requests per hour per vehicle**, shared with every other app or integration using the same vehicle. Do not run a second Škoda integration for the same car.
 
 ## Contents
-[Features](#features) · [Supported vehicles](#supported-vehicles) · [Requirements](#requirements) · [Installation](#installation) · [Configuration](#configuration) · [Entities](#entities) · [API quota and polling](#api-quota-and-polling) · [Commands](#commands) · [Examples](#examples) · [Languages](#languages) · [Limitations](#limitations) · [Troubleshooting](#troubleshooting) · [Removal](#removal) · [Security](#security) · [License](#license)
+[Features](#features) · [Supported vehicles](#supported-vehicles) · [Requirements](#requirements) · [Installation](#installation) · [Configuration](#configuration) · [Entities](#entities) · [API quota and polling](#api-quota-and-polling) · [Commands](#commands) · [Action: update charging profile](#action-update-charging-profile) · [Parking alert](#parking-alert) · [Examples](#examples) · [Languages](#languages) · [Limitations](#limitations) · [Troubleshooting](#troubleshooting) · [Removal](#removal) · [Security](#security) · [License](#license)
 
 ## Features
 - **Vehicle data:** battery, range, fuel level and AdBlue range (combustion and hybrid vehicles), odometer, charging (state, power, rate, time, limit, profile), climate, doors, windows, locks, lights, parking position (map) and a picture of the vehicle. See [Entities](#entities).
-- **Controls:** start and stop charging, air conditioning with target temperature, auxiliary heating (with the S-PIN, untested), charge mode, charge limit, reduced or maximum charging current and the charging profile of the current location (reduced current, target and minimum charge, cable unlock, preferred charging times). Only the operations your vehicle supports are created.
+- **Controls:** start and stop charging, air conditioning with target temperature, auxiliary heating (with the S-PIN, untested), charge mode, charge limit, reduced or maximum charging current, the charging profile of the current location and of every saved charging profile (reduced current, target and minimum charge, cable unlock, preferred charging times), and an [action](#action-update-charging-profile) that changes several profile settings (also departure timers) in one request, with a [blueprint](#blueprint-change-a-charging-profile-with-safeguards). Only the operations your vehicle supports are created.
+- **Parking alert:** a notification (optionally critical) when the vehicle is parked but not locked or with open windows, with the zone and address. See [Parking alert](#parking-alert).
 - **Quota aware:** the API allows 50 requests per hour per vehicle (20 until December 2026). The integration reads the quota from the `RateLimit-Limit` header, plans every request from the quota headers, keeps a reserve for commands and always leaves one request unused, except for stopping charging (see [API quota and polling](#api-quota-and-polling)). A restart of Home Assistant uses no request.
 - **Reliable commands:** each command is sent exactly once and shown as *pending* (hourglass icon) until a later update confirms it. Start and stop of charging can also be confirmed by your own charger power sensor, without any extra request.
 - **Key management:** reauthentication, key change before expiry without an extra request, a sensor with the expiry date of the key and a repair warning 7 days before the key expires.
@@ -83,6 +84,7 @@ Checking the key uses one request from the hourly API quota of the vehicle.
 | Charger power: idle up to (W) | 10 | Only with a charger power sensor. A stop of charging is confirmed when the power stays at or below this value for 20 seconds. Choose a value above your charger's standby power; it must be lower than the charging threshold. |
 | API key expiry warning | on | A repair message 7 days before the API key expires (see [API key expiry warning](#api-key-expiry-warning)). |
 | S-PIN | empty | Optional. Can be added, changed or removed (clear the field) at any time, see [S-PIN](#s-pin). |
+| Parking alert | off | Section with the recipients, the delay (5 min), windows check, critical notification and safe zones. See [Parking alert](#parking-alert). |
 
 ### S-PIN
 The **S-PIN** is the 4-digit security PIN (digits 0–9) of your MyŠkoda account. You set it in the **MyŠkoda app** on your phone, which asks for it before sensitive functions such as locking. It is not the API key and not the PIN of the car.
@@ -185,6 +187,7 @@ Entities are created only for the parts of the API answer the vehicle supports. 
 | Bonnet | `bonnet` | `status.detail.bonnet` | open |
 | Lights | `lights` | `status.overall.lights` | on |
 | In motion | `in_motion` | `parkingPosition.state` | driving |
+| Parked, not secured | `parked_unsecured` | `parkingPosition.state`, `status` | parked and not locked, a door, the boot or the bonnet open, or (if checked) windows or sunroof open; attribute `reasons`. *Unknown* when only the lock status is unknown. See [Parking alert](#parking-alert). |
 | Window heating front / rear | `window_heating_front`, `window_heating_rear` | `airConditioning.windowHeating` | on |
 | Climate at unlock | `climate_at_unlock` | `airConditioning.airConditioningAtUnlock` | enabled |
 | Climate without external power | `climate_without_external_power` | `airConditioning.airConditioningWithoutExternalPower` | enabled |
@@ -216,10 +219,17 @@ Entities are created only for the parts of the API answer the vehicle supports. 
 | Unlock cable when charged | `auto_unlock_plug` | `updateChargingProfile` | |
 | Charging time 1–4 | `charging_time_1` … `charging_time_4` | `updateChargingProfile` | preferred charging time on/off |
 | Charging time 1–4 from / to | `charging_time_1_start` … `charging_time_4_end` | `updateChargingProfile` | start and end of the preferred charging time; a new start keeps the end and vice versa. Named *from* / *to* so they are listed in order on the device page. |
+| *‹Profile›* target charge, minimum charge, reduced current, unlock cable when charged, charging time 1–4 (from / to) | `profile_<id>_…` (unique ID) | `updateChargingProfile` | the same settings for **every saved charging profile**, named after the profile (for example *Home target charge*). See [Saved charging profiles](#saved-charging-profiles). |
 
 Controls are created only for the operations the vehicle lists.
 
 **Charging switch or buttons:** the **Charging** switch is the main control: it shows whether the vehicle charges and starts or stops it. The **Start charging** and **Stop charging** buttons send the same commands, so they are **disabled by default** to keep the device page clean. Enable them if you prefer buttons (for example on a dashboard or in a script that should only ever start): Settings → Devices & services → Škoda API → device → *+N entities not shown* → select the button → ⚙ → **Enabled**. Installations from before version 0.10.0 keep the buttons enabled; disable them the same way if you do not need them. Profile controls act on the charging profile of the **current location** of the vehicle; a preferred time the profile does not have is *unknown*.
+
+<a id="saved-charging-profiles"></a>**Saved charging profiles:** in addition, every charging profile saved in the vehicle (a charging location of the MyŠkoda app) gets its own controls, named after the profile, so you can change a profile while the vehicle is somewhere else. Target charge, minimum charge, reduced current and unlock cable are enabled; the preferred charging times of a saved profile (switch, from, to) are **disabled by default** and only created for the times the profile has. They cost no extra request: the values come with every regular update, and a change is one request (the whole profile, only that setting changed), like the location controls.
+- A **new profile** gets its controls after the first update that reports it (no reload).
+- A **deleted profile**: its controls are unavailable after the first update that no longer reports it and are removed after the second. An update without the profile list (temporarily unavailable) changes nothing. A new profile with the same ID gets fresh controls.
+- The names are taken when the controls are created. After renaming a profile in the app, reload the integration to update them.
+- Only vehicles that list `updateChargingProfile` get these controls.
 
 - **Pending commands:** a sent command is shown with an **hourglass icon** (`mdi:timer-sand`) on the control and in the `pending` attribute (for example `on`, `off`, `start`, `stop`, `90`, or the new temperature) until it is confirmed, rejected or times out. On the charging buttons only the pressed button shows the hourglass.
   - **Climate:** the thermostat dialog of Home Assistant does not show the entity icon, so the hourglass is not visible there. Instead, `hvac_action` always comes from the last update, while `hvac_mode` shows the **requested** mode during a pending start or stop (and during a pending temperature change). This is the split Home Assistant intends: the mode is what you want, the action (heating, cooling, off) is what the vehicle does. If the next update does not confirm the command, the mode falls back to the vehicle's state.
@@ -229,7 +239,7 @@ Controls are created only for the operations the vehicle lists.
   - A new temperature is sent at once with a start command (one request from the quota), after a confirmation, whether the air conditioning runs or not. **While it is off, this starts it** (the API has no other way); the message says so. Setting the temperature together with mode *off* only keeps it (no request) for the next start.
   - The confirmation: Home Assistant cannot show a confirmation dialog for an entity action, so the first change answers with a message that names the cost and the quota left (requests left until the reset and how many of them are free for commands). **Set the same temperature again within 60 seconds to send it.** If the quota does not allow a command, the message says so at once and nothing is sent (*No quota – use the official Škoda app*). An automation that changes the temperature must call the action twice.
   - A new temperature is confirmed when an update shows it running with that temperature. Without a value set in Home Assistant the vehicle's last value is sent; without either the field is left out. The kept value survives a restart. Attributes: `vehicle_target_temperature`, `ha_target_temperature` and `temperature_sync` (`in_sync`, `pending_next_start`, `sent_awaiting_vehicle`, `vehicle_differs`, `unknown`). After a stop the Elroq reports its own stored value again, so a difference while the air conditioning is off is expected.
-- **Refresh** makes one update now. If the regular update is not due yet, it is an extra request from the reserve and is refused with a message if it would use the last request in reserve (golden reserve) or while the API asks to wait (HTTP 429). It stays usable when the other entities are unavailable.
+- **Refresh** makes one update now. It is only sent if it does not use the last request in reserve (golden reserve) and not while the API asks to wait (HTTP 429); otherwise it is refused with a message. A successful refresh counts as a regular update: the next regular update follows one full interval later and the reserve for commands stays whole (see [API quota and polling](#api-quota-and-polling)). It stays usable when the other entities are unavailable.
 - **Clear pending commands** (`clear_pending`, button in Configuration): forgets every command waiting for confirmation and removes the hourglasses. It sends no request and is always usable. Use it only if a command clearly will not be confirmed; normally the next update decides.
 
 </details>
@@ -289,6 +299,7 @@ Lock and unlock, wake-up, seat heating, climate timers, service intervals, outsi
 - After every response the next update is planned again from the `RateLimit-Remaining` and `RateLimit-Reset` headers. If another client used part of the quota, the integration automatically waits longer so that the reserve stays untouched.
 - After HTTP 429 no request is sent until `Retry-After` has passed (or the quota resets).
 - An HTTP 429 with the problem type `vehicle-not-accepting-requests` comes from the vehicle, not from the quota: the vehicle limits how often it takes requests, or its battery is low. The command is shown as rejected (`Last ... command` sensor, detail `vehicle-not-accepting-requests`) and you can try again later. It does not start the quota wait; the request still counts against the quota.
+- **Refresh and confirmation request restart the schedule:** a successful manual refresh or confirmation request brings the same data as a regular update, so it counts as one. The next regular update follows one full interval after it (for example, with 12 per hour: regular update at :00, refresh at :03, next regular update at :08 instead of :05), and the request is not taken from the reserve. Over the hour this saves the regular update that the refresh replaced. With 0 regular updates per hour a refresh is taken from the reserve.
 - **Golden reserve:** a manual refresh (and later a command or a confirmation request) is only sent if enough requests remain for every regular update until the quota resets **plus one** unused request. Otherwise it is skipped without a request.
 - Two regular updates are always at least 61 seconds apart; a command waits at least 5 seconds after the previous request.
 - **Restart:** the last response, the time of the last request and the quota headers are stored in Home Assistant (`.storage/skoda_api_ha.<entry_id>`, without the API key). A restart of Home Assistant or a reload of the integration shows the stored data and waits for the next planned update; it does not use an extra request.
@@ -315,7 +326,7 @@ Commands are sent from the control entities below. The rules for all of them:
 | Charge mode | `setChargeMode` | `PUT /charging/mode` (only modes the vehicle lists) |
 | Charge limit | `setChargingLimit` | `PUT /charging/limit` (50–100 % in steps of 10) |
 | Charging current of the vehicle | `setChargingCurrent` | `PUT /charging/current` with `chargingCurrent` `MAXIMUM` or `REDUCED` (the field the vehicle lists in `vehicleDependentParameters`) |
-| Charging profile of the current location (charging current, target and minimum charge, automatic cable unlock, preferred charging times 1–4) | `updateChargingProfile` | `PUT /charging-profiles/{id}` with the whole profile, one setting changed |
+| Charging profile of the current location or of a saved profile (charging current, target and minimum charge, automatic cable unlock, preferred charging times 1–4) | `updateChargingProfile` | `PUT /charging-profiles/{id}` with the whole profile, one setting changed (the action: several settings) |
 
 - A command is sent only if the last update lists its operation (`operations`).
 - **Exactly one request** per command, never repeated automatically. HTTP 202 means *accepted*, not *executed*: the command is **pending** until an update shows the result (*confirmed*), or shows the opposite or nothing after 30 minutes (*not confirmed*; with fewer updates per hour: two intervals plus 2 minutes). Charging and air conditioning are decided only by data the car captured after the command.
@@ -330,6 +341,64 @@ Commands are sent from the control entities below. The rules for all of them:
 - The pending commands survive a restart of Home Assistant.
 
 </details>
+
+## Action: update charging profile
+`skoda_api_ha.update_charging_profile` changes **several settings of one charging profile with one request**. A control changes one setting per request, and the next change of the same profile waits until an update shows the previous one; the action does it all at once. It is built from the last update (the whole profile, only the given fields changed), costs **one request** and follows the same rules as the controls: recent data, no other profile change pending, golden reserve. Every changed control shows the hourglass until the next update confirms all changes together.
+
+Pick any control of the profile as the target: a control of a saved profile (for example *Home target charge*) or of the current location (*Profile target charge*). Name only what should change:
+
+```yaml
+action: skoda_api_ha.update_charging_profile
+target:
+  entity_id: number.my_car_home_target_charge
+data:
+  target_soc: 80            # 50–100, steps of 10
+  min_soc: 20               # 0–50, steps of 10
+  reduced_current: true     # true: reduced, false: maximum
+  unlock_cable: true
+  preferred_charging_times: # number 1–4, as in the profile
+    - number: 1
+      enabled: true
+      start: "22:00"
+      end: "06:00"
+  timers:                   # departure times, number as in the profile
+    - number: 1
+      enabled: true
+      time: "07:30"
+      days: [monday, tuesday, wednesday, thursday, friday]   # weekly
+    - number: 2
+      one_off_day: saturday                                   # once
+```
+
+- A preferred time or timer the profile does not have is refused (the action cannot add new ones; create them in the MyŠkoda app).
+- **Departure timers are untested on a vehicle**; the fields follow the API specification 1.3.0 (`timers`: `time`, `type` `RECURRING` with `recurringOn` or `ONE_OFF` with `oneOffDay`). Reports are welcome.
+
+### Blueprint: change a charging profile with safeguards
+[![Import the blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Ftiefflieger666%2Fskoda_api_ha%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fskoda_api_ha%2Fupdate_charging_profile.yaml)
+
+**Škoda charging profile – change with safeguards** calls the action when your trigger fires and your conditions hold (time of day, season, tariff). Pick the profile, the fields to change (the rest stays), the sensor *Quota remaining* and a pause. It sends only while at least 6 requests are left (adjustable), no profile change waits for confirmation and the profile is reported; after a change it ignores new triggers for the pause (30 minutes by default). It is made for rare changes, not for following solar surplus minute by minute: the quota is 50 requests per hour and the vehicle needs 20 seconds to a few minutes to apply a change. HACS does not install blueprints; import it with the button or from `blueprints/automation/skoda_api_ha/` of this repository.
+
+## Parking alert
+A notification when the vehicle is **parked but not secured**. It uses **no requests**: it reads the regular updates. Off until you choose a recipient.
+
+Settings → Devices & services → Škoda API → **Configure** → section **Parking alert**:
+
+| Option | Default | Description |
+|---|---|---|
+| Notify | empty (off) | Notify actions that get the alert, for example `notify.mobile_app_my_phone`. Several at once; a failing one does not stop the others. |
+| Delay after parking | 5 min | 0–60. How long the vehicle may stay unsecured before the alert. The state is known only at each update, so in practice the alert comes 1 to 10 minutes after parking with the default 12 updates per hour. |
+| Check windows | on | Open windows and sunroof count too. Turn off for vehicles without electric windows. |
+| Critical notification | on | For the Companion app (`notify.mobile_app_*`): critical, also in silent mode and Focus (iOS), alarm stream (Android). Off: a normal notification. Other notify actions always get a normal one. |
+| Safe zones | none | Zones (for example a garage, a workshop, a car wash) where the alert is a **normal** notification, never critical. |
+
+**When:** `parkingPosition.state` is `PARKED` and the vehicle is not locked (`locked`, `doorsLocked` or `reliableLockStatus`), a door, the boot or the bonnet is open, or (if checked) a window or the sunroof is open. The message names the reasons, the **zone** (Home Assistant zones, from the parking position) and the **address**, for example *My car is parked in Home (Street 1, City): not locked, windows are open. Last report from the vehicle at 22:14.*
+
+- **Once per incident.** The incident starts at the vehicle's own report (or at the update, if that report is older than one interval) and ends when an update shows the vehicle secured or no longer parked. The next problem is a new incident.
+- After the delay the alert goes out only if the latest update still shows the problem.
+- The open incident is stored, so a restart of Home Assistant does not send it again; data from before a restart never sends an alert.
+- **Unknown lock status** (for example a vehicle in deep sleep reports `UNKNOWN`) is not treated as unlocked: the alert is a normal notification that says the lock status is unknown, never critical.
+- There is no wake-up: the public API has no such command. The alert uses the last report of the vehicle and names its time.
+- The binary sensor **Parked, not secured** shows the same condition without the delay, with the reasons in its `reasons` attribute, for your own automations.
 
 ## Examples
 Notify your phone when charging stops unexpectedly (replace the entity IDs with yours):
@@ -435,7 +504,8 @@ More ideas: start the air conditioning before a departure time, set the charge l
 - **No lock/unlock, wake-up, horn/flash, trip history, seat heating, climate timers, service intervals or cabin temperature:** these are not part of the MyŠkoda Public API (see [Not available in the API](#not-available-in-the-api)).
 - **Commands are not repeated automatically.** HTTP 202 means the vehicle accepted the command, not that it was executed; confirmation follows with a later update.
 - **A new climate temperature** is sent with a start command (it also starts the air conditioning when it is off) and needs the same value twice within 60 seconds (Home Assistant cannot show a confirmation dialog for entity actions). An automation must call the action twice.
-- **Charging profile controls** act on the profile of the vehicle's current location only; other profiles and their timers are not changed.
+- **Charging profiles:** the controls change one setting per request; departure timers can be changed only with the [action](#action-update-charging-profile) (untested on a vehicle). New preferred times or timers cannot be added; create them in the MyŠkoda app.
+- **Parking alert** knows the state only at each update (every 5 minutes by default) and cannot wake the vehicle.
 - The parking position is updated only while the vehicle is parked.
 
 ## Troubleshooting

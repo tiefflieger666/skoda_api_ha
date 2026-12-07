@@ -17,7 +17,8 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.const import CONF_API_KEY
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -47,6 +48,11 @@ from .api import (
 )
 from .commands import valid_spin
 from .const import (
+    CONF_ALERT_CRITICAL,
+    CONF_ALERT_DELAY,
+    CONF_ALERT_SAFE_ZONES,
+    CONF_ALERT_TARGETS,
+    CONF_ALERT_WINDOWS,
     CONF_API_ENABLED,
     CONF_API_KEY_CANDIDATE,
     CONF_CHARGER_ACTIVE_W,
@@ -58,6 +64,9 @@ from .const import (
     CONF_POLLS_PER_HOUR,
     CONF_SPIN,
     CONF_VIN,
+    DEFAULT_ALERT_CRITICAL,
+    DEFAULT_ALERT_DELAY,
+    DEFAULT_ALERT_WINDOWS,
     DEFAULT_API_ENABLED,
     DEFAULT_CHARGER_ACTIVE_W,
     DEFAULT_CHARGER_QUIET_W,
@@ -68,6 +77,7 @@ from .const import (
     DOMAIN,
     ISSUE_KEY_REJECTED,
     LOGGER,
+    MAX_ALERT_DELAY,
     MAX_CHARGER_ACTIVE_W,
     MAX_CHARGER_QUIET_W,
     MIN_POLLS_PER_HOUR,
@@ -118,6 +128,83 @@ def _power_entity_field(current: str | None) -> vol.Optional:
     return vol.Optional(
         CONF_CHARGER_POWER_ENTITY, description={"suggested_value": current}
     )
+
+
+SECTION_PARKING_ALERT = "parking_alert"
+ALERT_FIELDS = (
+    CONF_ALERT_TARGETS,
+    CONF_ALERT_DELAY,
+    CONF_ALERT_WINDOWS,
+    CONF_ALERT_CRITICAL,
+    CONF_ALERT_SAFE_ZONES,
+)
+
+
+def _notify_targets(hass: HomeAssistant, chosen: list[str]) -> list[str]:
+    """Notify actions to offer (``notify.<name>``), plus the chosen ones."""
+    services = hass.services.async_services_for_domain("notify")
+    names = {f"notify.{name}" for name in services if name != "send_message"}
+    return sorted(names | set(chosen))
+
+
+def _parking_alert_section(hass: HomeAssistant, options: dict[str, Any]) -> section:
+    """Parking alert: who is notified, after how long and how (options)."""
+    targets = list(options.get(CONF_ALERT_TARGETS) or [])
+    zones = list(options.get(CONF_ALERT_SAFE_ZONES) or [])
+    return section(
+        vol.Schema(
+            {
+                vol.Optional(
+                    CONF_ALERT_TARGETS, description={"suggested_value": targets}
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=_notify_targets(hass, targets),
+                        multiple=True,
+                        custom_value=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required(
+                    CONF_ALERT_DELAY,
+                    default=options.get(CONF_ALERT_DELAY, DEFAULT_ALERT_DELAY),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=MAX_ALERT_DELAY,
+                        step=1,
+                        unit_of_measurement="min",
+                        mode=NumberSelectorMode.BOX,
+                    )
+                ),
+                vol.Required(
+                    CONF_ALERT_WINDOWS,
+                    default=options.get(CONF_ALERT_WINDOWS, DEFAULT_ALERT_WINDOWS),
+                ): BooleanSelector(),
+                vol.Required(
+                    CONF_ALERT_CRITICAL,
+                    default=options.get(CONF_ALERT_CRITICAL, DEFAULT_ALERT_CRITICAL),
+                ): BooleanSelector(),
+                vol.Optional(
+                    CONF_ALERT_SAFE_ZONES, description={"suggested_value": zones}
+                ): EntitySelector(EntitySelectorConfig(domain="zone", multiple=True)),
+            }
+        ),
+        {"collapsed": not targets},
+    )
+
+
+def _read_parking_alert(user_input: dict[str, Any]) -> None:
+    """Flatten the parking alert section into the options."""
+    alert = user_input.pop(SECTION_PARKING_ALERT, None) or {}
+    user_input[CONF_ALERT_TARGETS] = list(alert.get(CONF_ALERT_TARGETS) or [])
+    user_input[CONF_ALERT_DELAY] = int(alert.get(CONF_ALERT_DELAY, DEFAULT_ALERT_DELAY))
+    user_input[CONF_ALERT_WINDOWS] = bool(
+        alert.get(CONF_ALERT_WINDOWS, DEFAULT_ALERT_WINDOWS)
+    )
+    user_input[CONF_ALERT_CRITICAL] = bool(
+        alert.get(CONF_ALERT_CRITICAL, DEFAULT_ALERT_CRITICAL)
+    )
+    user_input[CONF_ALERT_SAFE_ZONES] = list(alert.get(CONF_ALERT_SAFE_ZONES) or [])
 
 
 def _spin_field(current: str | None) -> vol.Optional:
@@ -331,6 +418,7 @@ class SkodaOptionsFlow(OptionsFlow):
         spin = entry.data.get(CONF_SPIN)
         if user_input is not None:
             spin = _read_spin(user_input, errors)
+            _read_parking_alert(user_input)
             user_input[CONF_POLLS_PER_HOUR] = int(user_input[CONF_POLLS_PER_HOUR])
             user_input[CONF_CHARGER_ACTIVE_W] = int(user_input[CONF_CHARGER_ACTIVE_W])
             user_input[CONF_CHARGER_QUIET_W] = int(user_input[CONF_CHARGER_QUIET_W])
@@ -396,6 +484,9 @@ class SkodaOptionsFlow(OptionsFlow):
                     ),
                 ): BooleanSelector(),
                 _spin_field(spin): SPIN_SELECTOR,
+                vol.Optional(SECTION_PARKING_ALERT, default={}): _parking_alert_section(
+                    self.hass, options
+                ),
             }
         )
         return self.async_show_form(
