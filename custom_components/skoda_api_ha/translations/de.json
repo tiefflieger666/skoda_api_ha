@@ -331,6 +331,9 @@
           "ventilation": "Lüftung"
         }
       },
+      "aux_heating_ends_at": {
+        "name": "Standheizung endet um"
+      },
       "last_command_aux_heating": {
         "name": "Letzter Standheizungsbefehl",
         "state": {

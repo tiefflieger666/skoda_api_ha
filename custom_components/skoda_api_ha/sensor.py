@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
@@ -22,7 +22,7 @@ from homeassistant.const import (
     UnitOfTime,
 )
 
-from .commands import CommandGroup
+from .commands import AUX_ACTIVE_STATES, CommandGroup, aux_heating_state
 from .const import CONF_API_KEY_CANDIDATE
 from .entity import (
     SkodaEntity,
@@ -119,6 +119,22 @@ def _fuel_engine(vehicle: dict | None) -> dict[str, Any] | None:
 def _fuel_level(vehicle: dict | None) -> float | None:
     """``currentFuelLevelInPercent`` of the engine that burns fuel."""
     return number(_fuel_engine(vehicle), "currentFuelLevelInPercent")
+
+
+def _aux_heating_ends_at(vehicle: dict | None) -> datetime | None:
+    """When the running auxiliary heating ends; None while it is off.
+
+    The API sends no end time: it is ``carCapturedTimestamp`` plus
+    ``durationInSeconds`` (as the built-in Škoda integration computes it), so
+    it is as exact as the last GET.
+    """
+    if vehicle is None or aux_heating_state(vehicle) not in AUX_ACTIVE_STATES:
+        return None
+    duration = number(vehicle, "auxiliaryHeating", "durationInSeconds")
+    captured = timestamp(vehicle, "auxiliaryHeating", "carCapturedTimestamp")
+    if duration is None or captured is None:
+        return None
+    return captured + timedelta(seconds=duration)
 
 
 def _captured(section: str) -> SkodaSensorEntityDescription:
@@ -294,6 +310,13 @@ SENSORS: tuple[SkodaSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=AUX_HEATING_STATES,
         value_fn=lambda v: enum(v, ("auxiliaryHeating", "state"), AUX_HEATING_STATES),
+    ),
+    SkodaSensorEntityDescription(
+        key="aux_heating_ends_at",
+        translation_key="aux_heating_ends_at",
+        section="auxiliaryHeating",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=_aux_heating_ends_at,
     ),
     SkodaSensorEntityDescription(
         key="climate_target_reached_at",

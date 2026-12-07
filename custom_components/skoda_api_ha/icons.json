@@ -149,6 +149,9 @@
       "aux_heating_state": {
         "default": "mdi:radiator"
       },
+      "aux_heating_ends_at": {
+        "default": "mdi:fan-clock"
+      },
       "last_command_aux_heating": {
         "default": "mdi:console-line"
       }

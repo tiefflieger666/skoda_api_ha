@@ -331,6 +331,9 @@
           "ventilation": "Ventilation"
         }
       },
+      "aux_heating_ends_at": {
+        "name": "Auxiliary heating ends at"
+      },
       "last_command_aux_heating": {
         "name": "Last auxiliary heating command",
         "state": {
