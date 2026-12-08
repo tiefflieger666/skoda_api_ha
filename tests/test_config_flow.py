@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+import voluptuous as vol
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.const import CONF_API_KEY
 from homeassistant.data_entry_flow import FlowResultType
@@ -660,3 +661,33 @@ async def test_options_parking_alert_section(
     selector = section.schema.schema[fields[CONF_ALERT_TARGETS]]
     assert selector.config["options"] == ["notify.mobile_app_phone"]
     assert section.options == {"collapsed": False}
+
+
+async def test_options_parking_alert_section_has_no_default(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """The section carries no default, so the frontend fills in its fields.
+
+    With ``default={}`` the frontend submits an empty section and rejects the
+    form because the required fields inside it look empty.
+    """
+    aioclient_mock.get(VEHICLE_URL, json=vehicle_body(), headers=QUOTA_HEADERS)
+    with patch("custom_components.skoda_api_ha.PLATFORMS", []):
+        await setup_integration(hass, config_entry)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    key = next(key for key in result["data_schema"].schema if key == "parking_alert")
+    assert key.default is vol.UNDEFINED
+
+    # Submitting without the section keeps the defaults.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_DEVICE_NAME_SOURCE: NAME_SOURCE_VEHICLE_NAME,
+            CONF_POLLS_PER_HOUR: 12,
+            CONF_CONFIRM_GET: False,
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_ALERT_TARGETS] == []

@@ -484,7 +484,10 @@ class SkodaOptionsFlow(OptionsFlow):
                     ),
                 ): BooleanSelector(),
                 _spin_field(spin): SPIN_SELECTOR,
-                vol.Optional(SECTION_PARKING_ALERT, default={}): _parking_alert_section(
+                # No default here: with ``default={}`` the frontend sends an
+                # empty section and refuses the form ("not all required
+                # fields"), because it skips the defaults inside the section.
+                vol.Optional(SECTION_PARKING_ALERT): _parking_alert_section(
                     self.hass, options
                 ),
             }
