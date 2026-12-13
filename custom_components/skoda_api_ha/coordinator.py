@@ -203,9 +203,11 @@ async def async_take_over_flow_get(
     await async_record_flow_get(hass, entry, flow_get.started, flow_get.response, None)
 
 
-# The one confirmation GET after a command (option, off by default). The API
-# shows a new charging state only after about 3-4 minutes.
-CONFIRM_GET_DELAY_SECONDS = 180
+# The one confirmation GET after a command (option, off by default). It only
+# helps while the car is awake: then the new state is in the API within about
+# 15 s (climate STOP, 2026-12-13). A sleeping car reports only after about a
+# minute, when the regular GET (at least 61 s after a command) is due anyway.
+CONFIRM_GET_DELAY_SECONDS = 15
 
 # A scheduled refresh may fire a moment early; within this margin it still
 # counts as the regular GET and not as an extra request.
