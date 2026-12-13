@@ -288,7 +288,7 @@ async def test_confirmation_get(
     config_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """Option on: one extra GET 3 minutes after the command confirms it."""
+    """Option on: one extra GET 15 seconds after the command confirms it."""
     coordinator = await _setup(
         hass, aioclient_mock, config_entry, freezer, **{CONF_CONFIRM_GET: True}
     )
@@ -299,9 +299,9 @@ async def test_confirmation_get(
     aioclient_mock.clear_requests()
     aioclient_mock.get(VEHICLE_URL, json={"vehicle": after}, headers=QUOTA_HEADERS)
 
-    await _tick(hass, freezer, 170)
+    await _tick(hass, freezer, 10)
     assert aioclient_mock.call_count == 0
-    await _tick(hass, freezer, 15)
+    await _tick(hass, freezer, 6)
     assert aioclient_mock.call_count == 1
     result = coordinator.commands.results[CommandGroup.CHARGING_LIMIT]
     assert (result.result, result.detail) == ("confirmed", "confirmation_get")
@@ -309,6 +309,43 @@ async def test_confirmation_get(
     # The command is taken from the reserve; the confirmation GET counts as
     # the regular GET (user 2026-12-03).
     assert coordinator.quota_state.extra_spent(NOW + timedelta(minutes=4)) == 1
+
+
+async def test_confirmation_get_sleeping_car(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Old data in the early GET (car still asleep) keeps the command pending."""
+    coordinator = await _setup(
+        hass, aioclient_mock, config_entry, freezer, **{CONF_CONFIRM_GET: True}
+    )
+    aioclient_mock.post(START_URL, status=202)
+    await coordinator.async_send_command(cmd.charging_start)
+    aioclient_mock.clear_requests()
+    # The car has not reported yet: data captured before the command.
+    aioclient_mock.get(
+        VEHICLE_URL, json={"vehicle": command_vehicle()}, headers=QUOTA_HEADERS
+    )
+    await _tick(hass, freezer, 16)
+    assert aioclient_mock.call_count == 1
+    assert coordinator.pending_command(CommandGroup.CHARGING) is not None
+
+    # The regular GET with data captured after the command decides.
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(
+        VEHICLE_URL,
+        json={
+            "vehicle": command_vehicle(
+                captured="2026-11-23T10:00:40+00:00", charging_state="CHARGING"
+            )
+        },
+        headers=QUOTA_HEADERS,
+    )
+    await coordinator.async_refresh()
+    assert coordinator.pending_command(CommandGroup.CHARGING) is None
+    assert coordinator.commands.results[CommandGroup.CHARGING].result == "confirmed"
 
 
 async def test_confirmation_get_skipped(
