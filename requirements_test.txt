@@ -3,3 +3,7 @@
 # (no release for 2026.11.x yet; target is 2026.11.2, bump when available).
 pytest-homeassistant-custom-component==0.13.375
 pytest-cov==7.1.0
+# habluetooth is not pinned by homeassistant itself (only in its package_constraints),
+# and habluetooth>=10 removed util.recover_adapter, which the plugin patches.
+# Keep in sync with homeassistant/package_constraints.txt of the pinned HA.
+habluetooth==7.1.2
