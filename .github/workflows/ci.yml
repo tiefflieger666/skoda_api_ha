@@ -48,7 +48,12 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install --upgrade pytest-homeassistant-custom-component pytest-cov
-      - run: pip show homeassistant | head -2
+      # Apply Home Assistant's own habluetooth constraint; a newer habluetooth
+      # can break the plugin's fixtures (e.g. 10.0 removed util.recover_adapter).
+      - run: |
+          constraints="$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
+          pip install "$(grep '^habluetooth==' "$constraints")"
+      - run: pip show homeassistant habluetooth | grep -E '^(Name|Version)'
       - run: pytest --cov --cov-report=term-missing --cov-fail-under=95
 
   hassfest:
