@@ -7,8 +7,10 @@ blueprint:
     of the 50 per hour. It is only sent while enough requests are left and no
     profile change waits for confirmation; after a change, new triggers are
     ignored for the pause. Not made to follow solar surplus minute by minute.
-    Fields left at "do not change" (or 0) stay as they are.
+    Fields left at "do not change" (or 0, or empty) stay as they are.
   domain: automation
+  homeassistant:
+    min_version: "2024.6.0"
   source_url: https://github.com/tiefflieger666/skoda_api_ha/blob/main/blueprints/automation/skoda_api_ha/update_charging_profile.yaml
   input:
     when:
@@ -80,6 +82,233 @@ blueprint:
               value: "on"
             - label: "Off"
               value: "off"
+    preferred_times:
+      name: Preferred charging times
+      icon: mdi:clock-outline
+      description: >-
+        Charging times 1-4 of the profile. Set *from* and *to* together, or
+        leave both empty to keep them. A time the profile does not have is
+        refused; create it in the MyŠkoda app first.
+      collapsed: true
+      input:
+        time_1_state:
+          name: Charging time 1
+          default: keep
+          selector:
+            select:
+              options:
+                - label: Do not change
+                  value: keep
+                - label: "On"
+                  value: "on"
+                - label: "Off"
+                  value: "off"
+        time_1_start:
+          name: Charging time 1 from
+          default: ""
+          selector:
+            time:
+        time_1_end:
+          name: Charging time 1 to
+          default: ""
+          selector:
+            time:
+        time_2_state:
+          name: Charging time 2
+          default: keep
+          selector:
+            select:
+              options:
+                - label: Do not change
+                  value: keep
+                - label: "On"
+                  value: "on"
+                - label: "Off"
+                  value: "off"
+        time_2_start:
+          name: Charging time 2 from
+          default: ""
+          selector:
+            time:
+        time_2_end:
+          name: Charging time 2 to
+          default: ""
+          selector:
+            time:
+        time_3_state:
+          name: Charging time 3
+          default: keep
+          selector:
+            select:
+              options:
+                - label: Do not change
+                  value: keep
+                - label: "On"
+                  value: "on"
+                - label: "Off"
+                  value: "off"
+        time_3_start:
+          name: Charging time 3 from
+          default: ""
+          selector:
+            time:
+        time_3_end:
+          name: Charging time 3 to
+          default: ""
+          selector:
+            time:
+        time_4_state:
+          name: Charging time 4
+          default: keep
+          selector:
+            select:
+              options:
+                - label: Do not change
+                  value: keep
+                - label: "On"
+                  value: "on"
+                - label: "Off"
+                  value: "off"
+        time_4_start:
+          name: Charging time 4 from
+          default: ""
+          selector:
+            time:
+        time_4_end:
+          name: Charging time 4 to
+          default: ""
+          selector:
+            time:
+    departure_timers:
+      name: Departure timers
+      icon: mdi:calendar-clock
+      description: >-
+        Departure timers 1-3 of the profile, in the order the profile has
+        them. Untested on a vehicle. A timer the profile does not have is
+        refused; create it in the MyŠkoda app first. Choosing days makes the
+        timer repeat every week on those days.
+      collapsed: true
+      input:
+        timer_1_state:
+          name: Departure 1
+          default: keep
+          selector:
+            select:
+              options:
+                - label: Do not change
+                  value: keep
+                - label: "On"
+                  value: "on"
+                - label: "Off"
+                  value: "off"
+        timer_1_time:
+          name: Departure 1 time
+          description: Empty = do not change.
+          default: ""
+          selector:
+            time:
+        timer_1_days:
+          name: Departure 1 days
+          description: None selected = do not change.
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Monday
+                  value: monday
+                - label: Tuesday
+                  value: tuesday
+                - label: Wednesday
+                  value: wednesday
+                - label: Thursday
+                  value: thursday
+                - label: Friday
+                  value: friday
+                - label: Saturday
+                  value: saturday
+                - label: Sunday
+                  value: sunday
+        timer_2_state:
+          name: Departure 2
+          default: keep
+          selector:
+            select:
+              options:
+                - label: Do not change
+                  value: keep
+                - label: "On"
+                  value: "on"
+                - label: "Off"
+                  value: "off"
+        timer_2_time:
+          name: Departure 2 time
+          description: Empty = do not change.
+          default: ""
+          selector:
+            time:
+        timer_2_days:
+          name: Departure 2 days
+          description: None selected = do not change.
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Monday
+                  value: monday
+                - label: Tuesday
+                  value: tuesday
+                - label: Wednesday
+                  value: wednesday
+                - label: Thursday
+                  value: thursday
+                - label: Friday
+                  value: friday
+                - label: Saturday
+                  value: saturday
+                - label: Sunday
+                  value: sunday
+        timer_3_state:
+          name: Departure 3
+          default: keep
+          selector:
+            select:
+              options:
+                - label: Do not change
+                  value: keep
+                - label: "On"
+                  value: "on"
+                - label: "Off"
+                  value: "off"
+        timer_3_time:
+          name: Departure 3 time
+          description: Empty = do not change.
+          default: ""
+          selector:
+            time:
+        timer_3_days:
+          name: Departure 3 days
+          description: None selected = do not change.
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Monday
+                  value: monday
+                - label: Tuesday
+                  value: tuesday
+                - label: Wednesday
+                  value: wednesday
+                - label: Thursday
+                  value: thursday
+                - label: Friday
+                  value: friday
+                - label: Saturday
+                  value: saturday
+                - label: Sunday
+                  value: sunday
     quota_sensor:
       name: Quota remaining sensor
       description: The sensor "Quota remaining" of the vehicle (diagnostic).
@@ -119,12 +348,60 @@ variables:
   unlock_cable: !input unlock_cable
   quota_sensor: !input quota_sensor
   min_remaining: !input min_remaining
+  preferred_times:
+    - number: 1
+      state: !input time_1_state
+      start: !input time_1_start
+      end: !input time_1_end
+    - number: 2
+      state: !input time_2_state
+      start: !input time_2_start
+      end: !input time_2_end
+    - number: 3
+      state: !input time_3_state
+      start: !input time_3_start
+      end: !input time_3_end
+    - number: 4
+      state: !input time_4_state
+      start: !input time_4_start
+      end: !input time_4_end
+  departure_timers:
+    - number: 1
+      state: !input timer_1_state
+      time: !input timer_1_time
+      days: !input timer_1_days
+    - number: 2
+      state: !input timer_2_state
+      time: !input timer_2_time
+      days: !input timer_2_days
+    - number: 3
+      state: !input timer_3_state
+      time: !input timer_3_time
+      days: !input timer_3_days
   changes: >-
-    {% set ns = namespace(d={}) %}
+    {% set ns = namespace(d={}, item={}, found=[]) %}
     {% if target_soc | int(0) > 0 %}{% set ns.d = dict(ns.d, target_soc=target_soc | int) %}{% endif %}
     {% if min_soc | int(-1) >= 0 %}{% set ns.d = dict(ns.d, min_soc=min_soc | int) %}{% endif %}
     {% if reduced_current != 'keep' %}{% set ns.d = dict(ns.d, reduced_current=(reduced_current == 'on')) %}{% endif %}
     {% if unlock_cable != 'keep' %}{% set ns.d = dict(ns.d, unlock_cable=(unlock_cable == 'on')) %}{% endif %}
+    {% set ns.found = [] %}
+    {% for t in preferred_times %}
+    {% set ns.item = {'number': t.number} %}
+    {% if t.state != 'keep' %}{% set ns.item = dict(ns.item, enabled=(t.state == 'on')) %}{% endif %}
+    {% if t.start %}{% set ns.item = dict(ns.item, start=t.start) %}{% endif %}
+    {% if t.end %}{% set ns.item = dict(ns.item, end=t.end) %}{% endif %}
+    {% if ns.item | count > 1 %}{% set ns.found = ns.found + [ns.item] %}{% endif %}
+    {% endfor %}
+    {% if ns.found %}{% set ns.d = dict(ns.d, preferred_charging_times=ns.found) %}{% endif %}
+    {% set ns.found = [] %}
+    {% for t in departure_timers %}
+    {% set ns.item = {'number': t.number} %}
+    {% if t.state != 'keep' %}{% set ns.item = dict(ns.item, enabled=(t.state == 'on')) %}{% endif %}
+    {% if t.time %}{% set ns.item = dict(ns.item, time=t.time) %}{% endif %}
+    {% if t.days %}{% set ns.item = dict(ns.item, days=t.days) %}{% endif %}
+    {% if ns.item | count > 1 %}{% set ns.found = ns.found + [ns.item] %}{% endif %}
+    {% endfor %}
+    {% if ns.found %}{% set ns.d = dict(ns.d, timers=ns.found) %}{% endif %}
     {{ ns.d }}
 
 triggers: !input when
