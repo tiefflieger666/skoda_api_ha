@@ -112,6 +112,7 @@ def test_tracker_counts_each_get_once() -> None:
     assert tracker.gone(only_home, NOW) == []
     assert tracker.gone(only_home, NOW) == []  # same GET again
     assert tracker.gone({"chargingProfiles": {}}, NOW + timedelta(minutes=1)) == []
+    assert tracker.gone(_vehicle(), NOW + timedelta(minutes=1, seconds=30)) == []
     assert tracker.gone(only_home, NOW + timedelta(minutes=2)) == [7]
     tracker.forget(7)
     assert tracker.known() == {4}
@@ -298,6 +299,29 @@ async def test_new_and_deleted_profiles(
         hass, aioclient_mock, config_entry, freezer, _vehicle(profile(4), _work())
     )
     assert hass.states.get(work).state == "60"
+
+
+async def test_empty_list_keeps_entities(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """An empty profile list (seen 2026-12-24) makes unavailable, never removes."""
+    both = _vehicle(profile(4), _work())
+    await _setup(hass, aioclient_mock, config_entry, freezer, both)
+    work = f"number.{CAR}_{WORK}_target_charge"
+    home = f"number.{CAR}_{HOME}_target_charge"
+    for _ in range(4):
+        await _get(hass, aioclient_mock, config_entry, freezer, _vehicle())
+        for entity_id in (work, home):
+            assert hass.states.get(entity_id).state == STATE_UNAVAILABLE
+            assert entity_registry.async_get(entity_id) is not None
+
+    await _get(hass, aioclient_mock, config_entry, freezer, both)
+    assert hass.states.get(work).state == "60"
+    assert hass.states.get(home).state == "80"
 
 
 async def test_no_profile_entities_without_operation(
