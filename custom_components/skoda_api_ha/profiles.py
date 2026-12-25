@@ -8,9 +8,10 @@ regular GET; a change is one PUT of that whole profile.
 
 * New profiles get their entities after the GET that first reports them.
 * A profile missing from ``MISSING_GETS_TO_REMOVE`` successful GETs in a row
-  (that report the profile list) loses its entities; until then they are
-  unavailable. A missing list (``CHARGING_PROFILES_UNAVAILABLE``) changes
-  nothing.
+  (that report other profiles) loses its entities; until then they are
+  unavailable. A missing list (``CHARGING_PROFILES_UNAVAILABLE``) or an empty
+  one changes nothing: the API sometimes sends an empty list for a while
+  although the profiles still exist, so it does not prove a deletion.
 """
 
 from __future__ import annotations
@@ -81,6 +82,8 @@ class ProfileTracker:
         ):
             return []
         present = {profile["id"] for profile in commands.profiles(vehicle)}
+        if not present:
+            return []
         gone: list[int] = []
         for profile_id in self.known():
             if profile_id in present:
