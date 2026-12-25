@@ -116,13 +116,13 @@ class SkodaClimate(SkodaControlEntity, ClimateEntity, RestoreEntity):
     """Start or stop the air conditioning.
 
     The API has no command that only sets the temperature: it travels in the
-    body of START. A new temperature is sent at once with START (one
+    body of START. While the climate is off (or its state is unknown) a new
+    temperature is only kept, without a request, and goes out with the next
+    START. While it runs, the new temperature is sent with START (one
     request) after a confirmation: the first call explains the cost and the
-    quota left, the same value again within 60 s sends it (design decisions
-    2026-11-23). While the climate is off this starts it (the API has no
-    other way). Together with mode off the value is only kept. The
-    value stays kept after the vehicle reports it, because the Elroq reports
-    its own stored value again after STOP.
+    quota left, the same value again within 60 s sends it. The value stays
+    kept after the vehicle reports it, because the Elroq reports its own
+    stored value again after STOP.
     """
 
     _attr_hvac_modes = [HVACMode.OFF, HVACMode.HEAT_COOL]  # noqa: RUF012
@@ -255,7 +255,11 @@ class SkodaClimate(SkodaControlEntity, ClimateEntity, RestoreEntity):
         await self.async_set_hvac_mode(HVACMode.OFF)
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
-        """Keep the temperature (climate off) or send it now (climate running)."""
+        """Keep the temperature (climate off) or send it now (climate running).
+
+        "Running" is the requested mode, so a START that still waits counts
+        as running and a STOP that still waits counts as off.
+        """
         mode = kwargs.get(ATTR_HVAC_MODE)
         if (temperature := kwargs.get(ATTR_TEMPERATURE)) is not None:
             value = commands.valid_temperature(temperature)
@@ -264,11 +268,12 @@ class SkodaClimate(SkodaControlEntity, ClimateEntity, RestoreEntity):
                     translation_domain=DOMAIN,
                     translation_key="command_invalid_value",
                 )
-            if mode != HVACMode.OFF:
+            if mode != HVACMode.OFF and self.hvac_mode == HVACMode.HEAT_COOL:
                 if not commands.same_temperature(value, self.target_temperature):
                     await self._async_send_temperature(value)
                     return
             else:
+                self._confirm = None
                 self._memory.desired = value
                 self._memory.desired_at = dt_util.utcnow()
                 self.async_write_ha_state()
@@ -297,12 +302,9 @@ class SkodaClimate(SkodaControlEntity, ClimateEntity, RestoreEntity):
             self._confirm = None
             self.coordinator.check_command(build)
             self._confirm = (value, now + CONFIRM_WINDOW)
-            running = self._state in commands.CLIMATE_ACTIVE_STATES
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
-                translation_key="climate_temperature_confirm"
-                if running
-                else "climate_temperature_confirm_start",
+                translation_key="climate_temperature_confirm",
                 translation_placeholders={
                     "temperature": f"{value:g}",
                     "seconds": str(int(CONFIRM_WINDOW.total_seconds())),

@@ -664,3 +664,35 @@ def test_evaluate_aux_heating(state: str, start: Verdict, stop: Verdict) -> None
     old = _aux_vehicle(state, captured="2026-11-23T09:00:00+00:00")
     if start is Verdict.NOT_CONFIRMED:
         assert cmd.evaluate(started, old, soon, 300) is Verdict.PENDING
+
+
+# --- Active ventilation (not tested on a real vehicle) --------------------------
+
+
+@pytest.mark.parametrize(
+    ("state", "start", "stop"),
+    [
+        ("PREHEATING", Verdict.CONFIRMED, Verdict.NOT_CONFIRMED),
+        ("VENTILATION", Verdict.CONFIRMED, Verdict.NOT_CONFIRMED),
+        ("OFF", Verdict.NOT_CONFIRMED, Verdict.CONFIRMED),
+        ("UNSUPPORTED", Verdict.PENDING, Verdict.PENDING),
+    ],
+)
+def test_evaluate_ventilation(state: str, start: Verdict, stop: Verdict) -> None:
+    """``activeVentilation.state`` decides; old data never says not confirmed."""
+    vehicle = command_vehicle(
+        operations=("startActiveVentilation", "stopActiveVentilation")
+    )
+    vehicle["activeVentilation"] = {
+        "state": state,
+        "carCapturedTimestamp": "2026-11-23T10:01:00+00:00",
+    }
+    soon = NOW + timedelta(minutes=5)
+    started = _pending(cmd.ventilation_start(vehicle))
+    stopped = _pending(cmd.ventilation_stop(vehicle))
+    assert cmd.evaluate(started, vehicle, soon, 300) is start
+    assert cmd.evaluate(stopped, vehicle, soon, 300) is stop
+    vehicle["activeVentilation"]["carCapturedTimestamp"] = "2026-11-23T09:00:00+00:00"
+    if start is Verdict.NOT_CONFIRMED:
+        assert cmd.evaluate(started, vehicle, soon, 300) is Verdict.PENDING
+    assert _reason(cmd.ventilation_start, command_vehicle()) == "not_supported"

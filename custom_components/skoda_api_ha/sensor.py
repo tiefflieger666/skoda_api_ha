@@ -451,6 +451,7 @@ LAST_COMMAND_KEYS = {
     CommandGroup.CHARGING_LIMIT: "charge_limit",
     CommandGroup.CHARGING_CURRENT: "charging_current",
     CommandGroup.AUX_HEATING: "aux_heating",
+    CommandGroup.ACTIVE_VENTILATION: "active_ventilation",
     CommandGroup.PROFILE: "profile",
 }
 

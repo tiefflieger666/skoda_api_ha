@@ -344,6 +344,17 @@
           "uncertain": "Unsicher",
           "cleared": "Gelöscht"
         }
+      },
+      "last_command_active_ventilation": {
+        "name": "Letzter Standlüftungsbefehl",
+        "state": {
+          "accepted": "Angenommen",
+          "confirmed": "Bestätigt",
+          "not_confirmed": "Nicht bestätigt",
+          "rejected": "Abgelehnt",
+          "uncertain": "Unsicher",
+          "cleared": "Gelöscht"
+        }
       }
     },
     "binary_sensor": {
@@ -487,6 +498,9 @@
       },
       "aux_heating": {
         "name": "Standheizung"
+      },
+      "active_ventilation": {
+        "name": "Standlüftung"
       },
       "named_reduced_current": {
         "name": "{profile} reduzierter Ladestrom"
@@ -656,9 +670,6 @@
     },
     "climate_temperature_confirm": {
       "message": "Die Klimatisierung läuft: {temperature} °C werden jetzt mit einer Anfrage aus dem API-Kontingent gesendet ({remaining} Anfragen übrig bis {reset}, davon {spare} frei für Befehle). Stelle innerhalb von {seconds} s erneut {temperature} °C ein, um sie zu senden."
-    },
-    "climate_temperature_confirm_start": {
-      "message": "Die Klimatisierung ist aus. Die API kann eine Temperatur nur mit einem Start senden: {temperature} °C starten die Klimatisierung jetzt mit einer Anfrage aus dem API-Kontingent ({remaining} Anfragen übrig bis {reset}, davon {spare} frei für Befehle). Stelle innerhalb von {seconds} s erneut {temperature} °C ein, um sie zu starten."
     },
     "command_no_timer": {
       "message": "Das Ladeprofil hat keine Abfahrtszeit {timer}."

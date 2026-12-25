@@ -154,6 +154,9 @@
       },
       "last_command_aux_heating": {
         "default": "mdi:console-line"
+      },
+      "last_command_active_ventilation": {
+        "default": "mdi:console-line"
       }
     },
     "binary_sensor": {
@@ -309,6 +312,12 @@
         "default": "mdi:radiator",
         "state": {
           "off": "mdi:radiator-off"
+        }
+      },
+      "active_ventilation": {
+        "default": "mdi:fan",
+        "state": {
+          "off": "mdi:fan-off"
         }
       }
     },

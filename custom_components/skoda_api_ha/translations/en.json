@@ -344,6 +344,17 @@
           "uncertain": "Uncertain",
           "cleared": "Cleared"
         }
+      },
+      "last_command_active_ventilation": {
+        "name": "Last active ventilation command",
+        "state": {
+          "accepted": "Accepted",
+          "confirmed": "Confirmed",
+          "not_confirmed": "Not confirmed",
+          "rejected": "Rejected",
+          "uncertain": "Uncertain",
+          "cleared": "Cleared"
+        }
       }
     },
     "binary_sensor": {
@@ -487,6 +498,9 @@
       },
       "aux_heating": {
         "name": "Auxiliary heating"
+      },
+      "active_ventilation": {
+        "name": "Active ventilation"
       },
       "named_reduced_current": {
         "name": "{profile} reduced current"
@@ -656,9 +670,6 @@
     },
     "climate_temperature_confirm": {
       "message": "The climate is running: {temperature} °C is sent now with one request from the API quota ({remaining} requests left until {reset}, {spare} of them free for commands). Set {temperature} °C again within {seconds} s to send it."
-    },
-    "climate_temperature_confirm_start": {
-      "message": "The air conditioning is off. The API can only send a temperature by starting it: {temperature} °C starts the air conditioning now with one request from the API quota ({remaining} requests left until {reset}, {spare} of them free for commands). Set {temperature} °C again within {seconds} s to start it."
     },
     "command_no_timer": {
       "message": "The charging profile has no timer {timer}."

@@ -89,6 +89,14 @@ AUX_HEATING_SWITCH = SkodaControlDescription(
     group=CommandGroup.AUX_HEATING,
 )
 
+ACTIVE_VENTILATION_SWITCH = SkodaControlDescription(
+    key="active_ventilation",
+    translation_key="active_ventilation",
+    section="activeVentilation",
+    operation=commands.OP_START_VENTILATION,
+    group=CommandGroup.ACTIVE_VENTILATION,
+)
+
 SWITCHES: tuple[SkodaSwitchDescription, ...] = (
     _description("reduced_current", "max_current", on="REDUCED", off="MAXIMUM"),
     _description("auto_unlock_plug", "auto_unlock", on="PERMANENT", off="OFF"),
@@ -114,6 +122,10 @@ async def async_setup_entry(
     entities.extend(
         SkodaAuxHeatingSwitch(coordinator, description)
         for description in supported_controls(coordinator, (AUX_HEATING_SWITCH,))
+    )
+    entities.extend(
+        SkodaVentilationSwitch(coordinator, description)
+        for description in supported_controls(coordinator, (ACTIVE_VENTILATION_SWITCH,))
     )
     if _reduced_current_supported(coordinator):
         entities.extend(
@@ -371,3 +383,47 @@ class SkodaAuxHeatingSwitch(SkodaControlEntity, SwitchEntity):
     async def async_turn_off(self, **_kwargs: Any) -> None:
         """Stop the auxiliary heating."""
         await self.async_send(commands.aux_heating_stop)
+
+
+class SkodaVentilationSwitch(SkodaControlEntity, SwitchEntity):
+    """Active ventilation on or off (one POST without a body).
+
+    Only for vehicles that report ``activeVentilation`` and list
+    ``startActiveVentilation``. While a command waits the switch shows the
+    requested state with an hourglass; a GET then decides. Not tested on a
+    real vehicle.
+    """
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """``pending`` plus how long the ventilation runs once started."""
+        section = (self.vehicle or {}).get("activeVentilation")
+        section = section if isinstance(section, dict) else {}
+        pending = self.coordinator.pending_command(CommandGroup.ACTIVE_VENTILATION)
+        return {
+            "pending": None
+            if pending is None
+            else ("on" if pending.expected else "off"),
+            "duration_s": section.get("durationInSeconds"),
+        }
+
+    @property
+    def is_on(self) -> bool | None:
+        """Requested state while a command waits, else the state of the GET."""
+        pending = self.coordinator.pending_command(CommandGroup.ACTIVE_VENTILATION)
+        if pending is not None:
+            return bool(pending.expected)
+        state = commands.ventilation_state(self.vehicle or {})
+        if state in commands.VENTILATION_ACTIVE_STATES:
+            return True
+        if state in commands.VENTILATION_OFF_STATES:
+            return False
+        return None
+
+    async def async_turn_on(self, **_kwargs: Any) -> None:
+        """Start the active ventilation."""
+        await self.async_send(commands.ventilation_start)
+
+    async def async_turn_off(self, **_kwargs: Any) -> None:
+        """Stop the active ventilation."""
+        await self.async_send(commands.ventilation_stop)
