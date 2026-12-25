@@ -23,6 +23,10 @@ Vehicles with an auxiliary heater also list ``startAuxiliaryHeating`` (POST
 ``stopAuxiliaryHeating`` (POST ``/auxiliary-heating/stop``). Not tested on a
 real vehicle (the Elroq has no auxiliary heater).
 
+Vehicles with active ventilation list ``startActiveVentilation`` and
+``stopActiveVentilation`` (POST ``/active-ventilation/start`` and ``/stop``,
+no body). Not tested on a real vehicle either.
+
 A builder checks everything that only depends on the last GET (operation
 listed, value allowed, profile complete) and returns the exact request. It
 never sends anything. ``evaluate`` decides on an accepted (202) command from
@@ -54,6 +58,7 @@ class CommandGroup(StrEnum):
     # current of a location profile.
     CHARGING_CURRENT = "charging_current"
     AUX_HEATING = "aux_heating"
+    ACTIVE_VENTILATION = "active_ventilation"
     # Charging current and all other profile settings: one PUT of the whole
     # location profile.
     PROFILE = "profile"
@@ -76,6 +81,8 @@ OP_PROFILE = "updateChargingProfile"
 OP_CHARGING_CURRENT = "setChargingCurrent"
 OP_START_AUX_HEATING = "startAuxiliaryHeating"
 OP_STOP_AUX_HEATING = "stopAuxiliaryHeating"
+OP_START_VENTILATION = "startActiveVentilation"
+OP_STOP_VENTILATION = "stopActiveVentilation"
 # ``vehicleDependentParameters`` of ``setChargingCurrent``: the one body field
 # the vehicle accepts. MAXIMUM/REDUCED (Elroq) or a limit in amperes.
 PARAM_CHARGING_CURRENT = "chargingCurrent"
@@ -121,6 +128,9 @@ CLIMATE_OFF_STATES = frozenset({"OFF", "COMPLETED"})
 # auxiliaryHeating.state (Swagger 1.3.0); UNKNOWN and UNSUPPORTED decide nothing.
 AUX_ACTIVE_STATES = frozenset({"PREHEATING", "HEATING_AUXILIARY", "VENTILATION"})
 AUX_OFF_STATES = frozenset({"OFF"})
+# activeVentilation.state (Swagger 1.3.0); UNKNOWN and UNSUPPORTED decide nothing.
+VENTILATION_ACTIVE_STATES = frozenset({"PREHEATING", "VENTILATION"})
+VENTILATION_OFF_STATES = frozenset({"OFF"})
 
 # A command without a deciding GET is given up after this long (at
 # least two regular intervals plus a margin).
@@ -258,6 +268,12 @@ def climate_state(vehicle: dict[str, Any]) -> str | None:
 def aux_heating_state(vehicle: dict[str, Any]) -> str | None:
     """``auxiliaryHeating.state`` in upper case, or None."""
     state = _section(vehicle, "auxiliaryHeating").get("state")
+    return state.strip().upper() if isinstance(state, str) and state.strip() else None
+
+
+def ventilation_state(vehicle: dict[str, Any]) -> str | None:
+    """``activeVentilation.state`` in upper case, or None."""
+    state = _section(vehicle, "activeVentilation").get("state")
     return state.strip().upper() if isinstance(state, str) and state.strip() else None
 
 
@@ -411,7 +427,9 @@ def climate_start(vehicle: dict[str, Any], temperature: float | None = None) -> 
 KEY_CLIMATE_TEMPERATURE = "climate_temperature"
 # Stopping undoes a start: it may follow a pending START at once (otherwise a
 # START pressed by mistake could not be stopped until the next GET).
-STOP_KEYS = frozenset({"charging_stop", "climate_stop", "aux_heating_stop"})
+STOP_KEYS = frozenset(
+    {"charging_stop", "climate_stop", "aux_heating_stop", "ventilation_stop"}
+)
 
 
 def climate_temperature(vehicle: dict[str, Any], temperature: float) -> Command:
@@ -471,6 +489,32 @@ def aux_heating_stop(vehicle: dict[str, Any]) -> Command:
         OP_STOP_AUX_HEATING,
         "POST",
         "/auxiliary-heating/stop",
+        expected=False,
+    )
+
+
+def ventilation_start(vehicle: dict[str, Any]) -> Command:
+    """POST /active-ventilation/start (no body; the vehicle sets the duration)."""
+    _require(vehicle, OP_START_VENTILATION)
+    return Command(
+        "ventilation_start",
+        CommandGroup.ACTIVE_VENTILATION,
+        OP_START_VENTILATION,
+        "POST",
+        "/active-ventilation/start",
+        expected=True,
+    )
+
+
+def ventilation_stop(vehicle: dict[str, Any]) -> Command:
+    """POST /active-ventilation/stop (no body)."""
+    _require(vehicle, OP_STOP_VENTILATION)
+    return Command(
+        "ventilation_stop",
+        CommandGroup.ACTIVE_VENTILATION,
+        OP_STOP_VENTILATION,
+        "POST",
+        "/active-ventilation/stop",
         expected=False,
     )
 
@@ -1006,6 +1050,19 @@ def _evaluate_aux_heating(pending: PendingCommand, vehicle: dict[str, Any]) -> V
     )
 
 
+def _evaluate_ventilation(pending: PendingCommand, vehicle: dict[str, Any]) -> Verdict:
+    state = ventilation_state(vehicle)
+    if state in VENTILATION_ACTIVE_STATES:
+        verdict = Verdict.CONFIRMED if pending.expected else Verdict.NOT_CONFIRMED
+    elif state in VENTILATION_OFF_STATES:
+        verdict = Verdict.NOT_CONFIRMED if pending.expected else Verdict.CONFIRMED
+    else:
+        return Verdict.PENDING
+    return _decide(
+        verdict, fresh=_fresh(vehicle, "activeVentilation", pending.accepted_at)
+    )
+
+
 def _setting_value(pending: PendingCommand, vehicle: dict[str, Any]) -> Any:
     if pending.group is CommandGroup.CHARGE_MODE:
         return charging_settings(vehicle).get("preferredChargeMode")
@@ -1044,6 +1101,8 @@ def evaluate(
         verdict = _evaluate_climate(pending, vehicle)
     elif pending.group is CommandGroup.AUX_HEATING:
         verdict = _evaluate_aux_heating(pending, vehicle)
+    elif pending.group is CommandGroup.ACTIVE_VENTILATION:
+        verdict = _evaluate_ventilation(pending, vehicle)
     else:
         section = (
             "chargingProfiles" if pending.group is CommandGroup.PROFILE else "charging"

@@ -221,7 +221,7 @@ async def test_refresh_button_keeps_golden_reserve(
 async def test_climate_temperature_while_off(
     env: Env,
 ) -> None:
-    """Off: after the confirmation the temperature starts the climate."""
+    """Off: the temperature is only kept and goes out with the next START."""
     hass = env.hass
     aioclient_mock = env.aioclient_mock
     config_entry = env.entry
@@ -231,19 +231,19 @@ async def test_climate_temperature_while_off(
     assert state.attributes["temperature"] == 21.5
     assert state.attributes["temperature_sync"] == "in_sync"
 
-    # First call: the warning that this starts the climate; nothing sent.
-    with pytest.raises(ServiceValidationError) as err:
-        await _call(
-            hass, "climate", "set_temperature", entity_id=CLIMATE, temperature=23.5
-        )
-    assert err.value.translation_key == "climate_temperature_confirm_start"
+    # Kept at once: no confirmation, no request, still off.
+    await _call(hass, "climate", "set_temperature", entity_id=CLIMATE, temperature=23.5)
     assert aioclient_mock.mock_calls == []
-    assert hass.states.get(CLIMATE).attributes["temperature"] == 21.5
+    state = hass.states.get(CLIMATE)
+    assert state.state == "off"
+    assert state.attributes["temperature"] == 23.5
+    assert state.attributes["pending"] is None
+    assert state.attributes["temperature_sync"] == "pending_next_start"
 
     aioclient_mock.post(
         f"{VEHICLE_URL}/air-conditioning/start", status=202, headers=COMMAND_HEADERS
     )
-    await _call(hass, "climate", "set_temperature", entity_id=CLIMATE, temperature=23.5)
+    await _call(hass, "climate", "turn_on", entity_id=CLIMATE)
     method, url, body = _sent(aioclient_mock)[0]
     assert (method, url) == ("POST", f"{VEHICLE_URL}/air-conditioning/start")
     assert body == {
@@ -254,7 +254,7 @@ async def test_climate_temperature_while_off(
     # Requested mode at once; the action stays off until a GET confirms.
     assert state.state == "heat_cool"
     assert state.attributes["hvac_action"] == "off"
-    assert state.attributes["pending"] == 23.5
+    assert state.attributes["pending"] == "on"
     assert state.attributes["temperature"] == 23.5
     assert state.attributes["temperature_sync"] == "sent_awaiting_vehicle"
 
@@ -382,6 +382,48 @@ async def test_climate_temperature_while_running(
     result = coordinator.commands.results[cmd.CommandGroup.CLIMATE]
     assert (result.key, result.result) == ("climate_temperature", "confirmed")
     assert hass.states.get(CLIMATE).attributes["pending"] is None
+
+
+async def test_climate_temperature_with_heat_cool_while_off(env: Env) -> None:
+    """Temperature together with heat/cool while off: one START with it."""
+    hass = env.hass
+    await _setup(env)
+    env.aioclient_mock.post(
+        f"{VEHICLE_URL}/air-conditioning/start", status=202, headers=COMMAND_HEADERS
+    )
+    await _call(
+        hass,
+        "climate",
+        "set_temperature",
+        entity_id=CLIMATE,
+        temperature=24,
+        hvac_mode="heat_cool",
+    )
+    sent = _sent(env.aioclient_mock)
+    assert len(sent) == 1
+    assert sent[0][2]["targetTemperature"] == {"value": 24.0, "unit": "CELSIUS"}
+
+    # The START still waits: this counts as running, so no silent change.
+    env.freezer.tick(timedelta(seconds=30))
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(
+            hass, "climate", "set_temperature", entity_id=CLIMATE, temperature=20
+        )
+    assert err.value.translation_key == "command_pending"
+    assert hass.states.get(CLIMATE).attributes["temperature"] == 24
+
+
+async def test_climate_temperature_while_stop_waits(env: Env) -> None:
+    """A STOP that still waits counts as off: the value is only kept."""
+    hass = env.hass
+    await _setup(env, vehicle=_running())
+    env.aioclient_mock.post(
+        f"{VEHICLE_URL}/air-conditioning/stop", status=202, headers=COMMAND_HEADERS
+    )
+    await _call(hass, "climate", "turn_off", entity_id=CLIMATE)
+    await _call(hass, "climate", "set_temperature", entity_id=CLIMATE, temperature=20)
+    assert len(env.aioclient_mock.mock_calls) == 1
+    assert hass.states.get(CLIMATE).attributes["temperature"] == 20
 
 
 async def test_climate_temperature_without_quota(
@@ -1147,3 +1189,65 @@ async def test_aux_heating_unknown_state(env: Env) -> None:
     state = env.hass.states.get(f"switch.{CAR}_auxiliary_heating")
     assert state.state == STATE_UNKNOWN
     assert state.attributes["target_temperature"] is None
+
+
+def _ventilation_vehicle(
+    state: str = "OFF", captured: str = "2026-11-23T09:55:00Z"
+) -> dict[str, Any]:
+    """Vehicle with active ventilation (fake data; untested on a real one)."""
+    vehicle = full_vehicle()
+    vehicle["operations"] += [
+        {"name": "startActiveVentilation", "requiresSpin": False},
+        {"name": "stopActiveVentilation", "requiresSpin": False},
+    ]
+    vehicle["activeVentilation"] = {
+        "state": state,
+        "durationInSeconds": 600,
+        "carCapturedTimestamp": captured,
+    }
+    return vehicle
+
+
+async def test_active_ventilation_not_created_without_support(env: Env) -> None:
+    """No section or no operation: no switch."""
+    vehicle = _ventilation_vehicle()
+    vehicle["operations"] = full_vehicle()["operations"]
+    await _setup(env, vehicle=vehicle)
+    assert env.hass.states.get(f"switch.{CAR}_active_ventilation") is None
+
+
+async def test_active_ventilation_switch(env: Env) -> None:
+    """One POST without a body; pending until a GET shows it; STOP may follow."""
+    hass = env.hass
+    aioclient_mock = env.aioclient_mock
+    start_url = f"{VEHICLE_URL}/active-ventilation/start"
+    stop_url = f"{VEHICLE_URL}/active-ventilation/stop"
+    await _setup(env, vehicle=_ventilation_vehicle())
+    switch = f"switch.{CAR}_active_ventilation"
+    state = hass.states.get(switch)
+    assert (state.state, state.attributes["pending"]) == ("off", None)
+    assert state.attributes["duration_s"] == 600
+
+    aioclient_mock.post(start_url, status=202, headers=COMMAND_HEADERS)
+    await _call(hass, "switch", "turn_on", entity_id=switch)
+    assert _sent(aioclient_mock) == [("POST", start_url, None)]
+    state = hass.states.get(switch)
+    assert (state.state, state.attributes["pending"]) == ("on", "on")
+    assert state.attributes["icon"] == PENDING_ICON
+
+    await _refresh(env, _ventilation_vehicle("VENTILATION", "2026-11-23T10:02:00Z"))
+    state = hass.states.get(switch)
+    assert (state.state, state.attributes["pending"]) == ("on", None)
+
+    aioclient_mock.post(stop_url, status=202, headers=COMMAND_HEADERS)
+    env.freezer.tick(timedelta(seconds=30))
+    await _call(hass, "switch", "turn_off", entity_id=switch)
+    assert _sent(aioclient_mock) == [("POST", stop_url, None)]
+    assert hass.states.get(switch).state == "off"
+
+
+async def test_active_ventilation_unknown_state(env: Env) -> None:
+    """UNKNOWN is shown as unknown."""
+    await _setup(env, vehicle=_ventilation_vehicle("UNKNOWN"))
+    state = env.hass.states.get(f"switch.{CAR}_active_ventilation")
+    assert state.state == STATE_UNKNOWN
